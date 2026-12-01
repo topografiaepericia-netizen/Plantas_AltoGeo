@@ -1,0 +1,48 @@
+{
+  "nome": "Planta_Planialtimetrica_Florianopolis_MOTOR",
+  "saida": "../saida",
+  "levantamento": "campo_floripa.dxf",
+  "epsg": 31982, "fuso": "22 S", "mc": "51° O",
+  "titulo": "PLANTA PLANIALTIMÉTRICA CADASTRAL GEORREFERENCIADA",
+  "local_linha": "SERVIDÃO JOÃO JOSÉ ADRIANO, S/Nº – CÓRREGO GRANDE – FLORIANÓPOLIS/SC – INSCR. IMOB. 53.37.068.1579.001",
+  "perimetro": ["V13", "V2", "V98", "V85"],
+  "confrontantes": [
+    {"nome": "SERVIDÃO JOÃO JOSÉ ADRIANO"},
+    {"nome": "INSCR. IMOB. 53.37.068.1580"},
+    {"nome": "INSCR. IMOB. 53.37.068.1540"},
+    {"nome": "INSCR. IMOB. 53.37.068.1578"}
+  ],
+  "excluir_mdt": ["V102", "V103", "V104", "SN-1", "SN-2"],
+  "equidistancia": 0.5, "mestra": 2.5,
+  "rn": "V101", "dreno": "V100", "dreno_nome": "Dreno",
+  "via": {
+    "nome": "SERVIDÃO JOÃO JOSÉ ADRIANO",
+    "alinhamento": [[746878.013, 6944743.676], "V13", "V2", [746987.588, 6944712.822], [747000.099, 6944707.509]],
+    "meio_fio": [[746878.76, 6944746.416], "V3", "V1", [746988.63, 6944715.465], [747001.209, 6944710.123]],
+    "meio_fio_oposto": [[746879.775, 6944750.137], "V4", "V5", "V7", "V10"],
+    "alinhamento_oposto": [[746880.272, 6944751.535], "V6", "V8", "V9"],
+    "cota_em": [746980.0417795850, 6944714.988788859]
+  },
+  "recuo": {"dist_eixo": 6.0, "afastamento": 10.0, "fonte": "Consulta de Viabilidade nº 031613/2026 (Via Local B)"},
+  "esquina": {"ponto": [746878.013, 6944743.676], "rua": "RUA VERA LINHARES DE ANDRADE"},
+  "secao": {"testada_frac": 0.2485, "fundos_frac": 0.2269},
+  "situacao_img": "situacao_floripa.png",
+  "levantamento_info": {
+    "metodo": "GNSS RTK", "data": "outubro/2026",
+    "base": "base própria com coordenadas corrigidas pelo IBGE-PPP (SIRGAS 2000)",
+    "precisao": "precisão centimétrica",
+    "datum_vertical": "Datum Vertical de Imbituba/SC"
+  },
+  "notas_extra": [
+    "Terreno sem edificações.",
+    "Imóvel: fração ideal de 8,0871% do terreno de 4.501,00 m² da Matrícula nº 737 do 5º RI de Florianópolis; área no cadastro municipal: 364,00 m². Confrontantes conforme o cadastro municipal (inscrições)."
+  ],
+  "normas": "Conforme IN nº 003/SMHDU/GAB/2023 – Anexo III (PMF), ABNT NBR 13.133 e ABNT NBR 17.047.",
+  "carimbo": {
+    "proprietario": "YASMINE HOLANDA FIORINI", "proprietario_doc": "CPF 066.762.469-45",
+    "endereco": "Servidão João José Adriano, s/nº – Córrego Grande – CEP 88.037-388",
+    "municipio": "FLORIANÓPOLIS/SC", "inscricao": "53.37.068.1579.001",
+    "matricula": "Nº 737 – 5º RI Florianópolis", "cns": "16.299-0",
+    "art": "2606416022", "data": "OUTUBRO/2026", "data_levantamento": "OUTUBRO/2026"
+  }
+}

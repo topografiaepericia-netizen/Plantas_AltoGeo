@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALTO GEO – Gerador de Plantas Topográficas</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/logo_alto_geo.svg">
+<style>
+:root{--esc:#2E2E2E;--cin:#808080;--lin:#e2e2e2;--fundo:#f4f4f2;--branco:#fff;--ver:#c40000;--azul:#1F3FBF;--ok:#1d7a3a;--r:10px}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--fundo);color:var(--esc);font-size:15px}
+header{display:flex;align-items:center;gap:14px;padding:10px 18px;background:var(--branco);border-bottom:1px solid var(--lin)}
+header img{height:26px}
+header .sl{font-size:11px;letter-spacing:.06em;color:#6b6b6b}
+header .esp{flex:1}
+header .tag{font-size:12px;background:#fff4d6;color:#7a5600;border:1px solid #f0d58a;padding:4px 10px;border-radius:20px}
+main{max-width:1280px;margin:0 auto;padding:18px}
+h1{font-size:22px;margin:4px 0 4px}
+h2{font-size:16px;margin:22px 0 10px}
+p.sub{color:#555;margin:0 0 14px}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.card{background:var(--branco);border:1px solid var(--lin);border-radius:var(--r);padding:12px 14px;cursor:pointer;transition:.12s}
+.card:hover{border-color:#bbb}
+.card.sel{border:2px solid var(--esc);padding:11px 13px}
+.card b{display:block;font-size:14px;margin-bottom:3px}
+.card span{font-size:12px;color:#666}
+.formatos{display:flex;gap:8px;flex-wrap:wrap}
+.fmt{background:var(--branco);border:1px solid var(--lin);border-radius:8px;padding:10px 16px;cursor:pointer;font-weight:bold}
+.fmt.sel{background:var(--esc);color:#fff;border-color:var(--esc)}
+.drop{background:var(--branco);border:2px dashed #c9c9c9;border-radius:var(--r);padding:22px;text-align:center;color:#666}
+.drop.tem{border-color:var(--ok);color:var(--ok)}
+button,.btn{font:inherit;border-radius:8px;border:1px solid #bdbdbd;background:var(--branco);padding:9px 14px;cursor:pointer;color:var(--esc)}
+button:hover{background:#f2f2f2}
+.prim{background:var(--esc);color:#fff;border-color:var(--esc)}
+.prim:hover{background:#000}
+.pix{background:#0b7a64;color:#fff;border-color:#0b7a64}
+.pix:hover{background:#08614f}
+.err{color:var(--ver);font-size:13px;margin-top:8px;min-height:18px}
+/* tela de trabalho */
+#trabalho{display:none}
+.chat{background:var(--branco);border:1px solid var(--lin);border-radius:var(--r);padding:12px}
+.msgs{max-height:190px;overflow-y:auto;font-size:14px;line-height:1.5;padding:2px 4px 8px}
+.msg{margin:0 0 8px}
+.msg.voce b{color:var(--esc)}
+.msg.sis{color:#444}
+.msg.sis b{color:var(--azul)}
+.entrada{display:flex;gap:8px;border-top:1px solid var(--lin);padding-top:10px}
+.entrada input{flex:1;font:inherit;padding:10px 12px;border:1px solid #c9c9c9;border-radius:8px}
+.barra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.barra select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #bdbdbd;background:#fff}
+.barra .esp{flex:1}
+.area{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px}
+.versoes{display:flex;flex-direction:column;gap:6px}
+.ver{background:var(--branco);border:1px solid var(--lin);border-radius:8px;padding:8px;font-size:13px;cursor:pointer}
+.ver.atual{border:2px solid var(--azul);color:var(--azul);padding:7px}
+.ver small{display:block;color:#777;font-size:11px}
+.visor{position:relative;background:#d9d9d6;border:1px solid var(--lin);border-radius:var(--r);height:68vh;min-height:420px;overflow:hidden;cursor:grab}
+.visor.arrastando{cursor:grabbing}
+.palco{position:absolute;left:0;top:0;transform-origin:0 0}
+.palco img{display:block;width:1600px;box-shadow:0 2px 10px rgba(0,0,0,.25);user-select:none;-webkit-user-drag:none}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;z-index:5}
+.zoom button{padding:6px 11px;font-weight:bold}
+.rotulo-edit{position:absolute;display:none;border:1.5px dashed var(--azul);background:rgba(255,255,255,.85);color:var(--azul);font-size:12px;font-weight:bold;padding:3px 7px;border-radius:4px;cursor:move;z-index:4}
+.modo-edicao .rotulo-edit{display:block}
+.aviso-edit{display:none;position:absolute;left:10px;top:10px;background:var(--azul);color:#fff;font-size:12px;padding:6px 10px;border-radius:6px;z-index:5}
+.modo-edicao .aviso-edit{display:block}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center;z-index:20}
+.modal .box{background:#fff;border-radius:12px;padding:20px 22px;max-width:440px;width:92%}
+.modal h3{margin:0 0 8px;font-size:17px}
+.qr{width:160px;height:160px;margin:12px auto;background:repeating-linear-gradient(45deg,#eee 0 8px,#fafafa 8px 16px);border:1px solid #ccc;display:flex;align-items:center;justify-content:center;font-size:12px;color:#888;text-align:center}
+footer{font-size:12px;color:#777;text-align:center;padding:18px}
+@media(max-width:760px){.area{grid-template-columns:1fr}.versoes{flex-direction:row;overflow-x:auto}.ver{min-width:110px}.visor{height:55vh}}
+</style>
+</head>
+<body>
+<header>
+  <img src="assets/logo_alto_geo.svg" alt="ALTO GEO">
+  <div class="sl">SUA CONFIANÇA EM CADA MEDIDA</div>
+  <div class="esp"></div>
+  <div class="tag">Demonstração – motor ainda não conectado</div>
+</header>
+
+<main>
+<!-- ===================== TELA 1: NOVO TRABALHO ===================== -->
+<section id="inicio">
+  <h1>Novo trabalho</h1>
+  <p class="sub">Escolha a finalidade e o formato da folha. Depois é tudo por comando, no chat.</p>
+
+  <h2>1. Finalidade da planta</h2>
+  <div class="grade" id="finalidades"></div>
+
+  <h2>2. Formato da folha</h2>
+  <div class="formatos" id="formatos"></div>
+
+  <h2>3. Levantamento de campo</h2>
+  <label class="drop" id="drop">
+    <input type="file" id="arquivo" accept=".dxf,.txt,.csv,.kml,.kmz" hidden multiple>
+    <span id="dropTxt">Clique para enviar o levantamento (DXF, TXT, CSV, KML ou KMZ)</span>
+  </label>
+
+  <div style="margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button class="prim" id="comecar">Começar</button>
+    <button id="exemplo">Ver exemplo pronto (Florianópolis)</button>
+  </div>
+  <div class="err" id="erroInicio"></div>
+</section>
+
+<!-- ===================== TELA 2: TRABALHO ===================== -->
+<section id="trabalho">
+  <div class="chat">
+    <div class="msgs" id="msgs"></div>
+    <form class="entrada" id="formChat">
+      <label class="btn" title="Enviar arquivos" style="display:flex;align-items:center">📎<input type="file" id="anexo" hidden multiple></label>
+      <input id="cmd" autocomplete="off" placeholder="Escreva o que quer ajustar na planta (ex.: coloque o 12,77 mais para a esquerda)">
+      <button class="prim" type="submit">Enviar</button>
+    </form>
+    <div class="err" id="erroChat"></div>
+  </div>
+
+  <div class="barra">
+    <label for="selFmt" style="font-size:13px">Folha:</label>
+    <select id="selFmt"></select>
+    <button id="btnEditar">Editar (arrastar)</button>
+    <button id="btnDesfazer">Desfazer</button>
+    <span class="esp"></span>
+    <button id="btnAprovar">Aprovar planta</button>
+    <button class="pix" id="btnPagar">Pagar e baixar (Pix)</button>
+  </div>
+
+  <div class="area">
+    <div class="versoes" id="versoes"></div>
+    <div class="visor" id="visor">
+      <div class="aviso-edit">Modo edição: arraste o rótulo azul. Ao soltar, o sistema reconfere toda a prancha.</div>
+      <div class="palco" id="palco">
+        <img id="prancha" src="assets/prancha_floripa_previa.jpg" alt="Prévia da prancha">
+        <div class="rotulo-edit" id="rotulo" style="left:640px;top:300px">Seção A-A</div>
+      </div>
+      <div class="zoom">
+        <button id="zMenos" aria-label="Diminuir zoom">−</button>
+        <button id="zAjustar">Ajustar</button>
+        <button id="zMais" aria-label="Aumentar zoom">+</button>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="modal" id="modalPix">
+  <div class="box">
+    <h3>Pagamento por Pix</h3>
+    <p style="margin:0;color:#555;font-size:14px">No sistema real, aqui aparece o QR Code e o Pix copia e cola. Assim que o pagamento é confirmado, o download do PDF e do DXF é liberado na hora, sem intervenção manual.</p>
+    <div class="qr">QR Code Pix<br>(demonstração)</div>
+    <p style="font-size:13px;color:#777;margin:0 0 12px">Intermediador do Pix ainda não definido.</p>
+    <div style="text-align:right"><button class="prim" id="fecharPix">Fechar</button></div>
+  </div>
+</div>
+
+<footer>ALTO GEO – CRISTIANO CAVALHEIRO ASSESSORIA TOPOGRAFIA E PERÍCIA RURAL LTDA · Gerador de plantas topográficas e memoriais descritivos (versão de demonstração)</footer>
+
+<script>
+const FINALIDADES = [
+  ['Planialtimétrico','Curvas de nível, perfil e vistas 3D'],
+  ['Planimétrico cadastral','Perímetro, edificações e via'],
+  ['Desmembramento / desdobro','Planta geral e plantas individuais'],
+  ['Unificação','Situação anterior e proposta'],
+  ['Retificação de área','Matrícula × levantado (art. 213)'],
+  ['Usucapião','Planta e memorial (art. 216-A)'],
+  ['Georreferenciamento rural','Peças complementares ao SIGEF'],
+  ['Mapa de declividade','Classes e quadro de áreas'],
+  ['Volumetria (corte e aterro)','Isocotas e quadro de volumes'],
+  ['Loteamento / condomínio','Quadras, lotes e quadro de áreas'],
+  ['REURB','Núcleo, lotes e áreas públicas'],
+  ['Outra finalidade','Descreva no chat']
+];
+const FORMATOS = ['Automático','A4','A3','A2','A1','A0'];
+let fin = null, fmt = 'Automático', arquivos = [];
+const $ = id => document.getElementById(id);
+
+FINALIDADES.forEach(([t, s], i) => {
+  const d = document.createElement('div');
+  d.className = 'card'; d.innerHTML = `<b>${t}</b><span>${s}</span>`;
+  d.onclick = () => { fin = t; document.querySelectorAll('.card').forEach(c => c.classList.remove('sel')); d.classList.add('sel'); $('erroInicio').textContent = ''; };
+  $('finalidades').appendChild(d);
+});
+FORMATOS.forEach(f => {
+  const b = document.createElement('div');
+  b.className = 'fmt' + (f === fmt ? ' sel' : ''); b.textContent = f;
+  b.onclick = () => { fmt = f; document.querySelectorAll('.fmt').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); };
+  $('formatos').appendChild(b);
+  const o = document.createElement('option'); o.textContent = f; $('selFmt').appendChild(o);
+});
+$('arquivo').onchange = e => {
+  arquivos = [...e.target.files];
+  const ok = arquivos.filter(a => /\.(dxf|txt|csv|kml|kmz)$/i.test(a.name));
+  if (!arquivos.length) return;
+  if (ok.length !== arquivos.length) { $('erroInicio').textContent = 'Formato não aceito. Envie DXF, TXT, CSV, KML ou KMZ.'; arquivos = ok; }
+  else $('erroInicio').textContent = '';
+  $('drop').classList.toggle('tem', arquivos.length > 0);
+  $('dropTxt').textContent = arquivos.length ? arquivos.map(a => a.name).join(', ') : 'Clique para enviar o levantamento (DXF, TXT, CSV, KML ou KMZ)';
+};
+
+function abrir(exemplo) {
+  $('inicio').style.display = 'none'; $('trabalho').style.display = 'block';
+  $('selFmt').value = exemplo ? 'A3' : fmt;
+  versoes = [{ n: 1, t: exemplo ? 'Planta gerada' : 'Prancha inicial' }]; atual = 1; desenharVersoes();
+  if (exemplo) {
+    sis('Exemplo: levantamento planialtimétrico da Servidão João José Adriano, Florianópolis. Prancha A3, escala 1:250, gerada pelo motor ALTO GEO.');
+    sis('Conferências: área 366,23 m², perímetro 82,72 m, ângulos internos 360°, fechamento zero. Todos os 4 lados com medida, 0 textos sobrepostos.');
+  } else {
+    sis(`Finalidade: ${fin}. Folha: ${fmt}. Arquivo: ${arquivos.map(a => a.name).join(', ')}.`);
+    sis('Na versão de demonstração o motor ainda não está conectado, então a prancha mostrada é o exemplo de Florianópolis. No sistema real, aqui começam as perguntas do checklist, uma de cada vez.');
+  }
+  setTimeout(ajustar, 50);
+}
+$('comecar').onclick = () => {
+  if (!fin) { $('erroInicio').textContent = 'Escolha a finalidade da planta.'; return; }
+  if (!arquivos.length) { $('erroInicio').textContent = 'Envie o arquivo do levantamento.'; return; }
+  abrir(false);
+};
+$('exemplo').onclick = () => abrir(true);
+
+// ---------- chat ----------
+function add(cls, quem, txt) { const p = document.createElement('p'); p.className = 'msg ' + cls; p.innerHTML = `<b>${quem}:</b> `; p.appendChild(document.createTextNode(txt)); $('msgs').appendChild(p); $('msgs').scrollTop = 1e9; }
+const sis = t => add('sis', 'Sistema', t);
+$('formChat').onsubmit = e => {
+  e.preventDefault();
+  const t = $('cmd').value.trim();
+  if (!t) { $('erroChat').textContent = 'Escreva um comando antes de enviar.'; return; }
+  $('erroChat').textContent = '';
+  add('voce', 'Você', t); $('cmd').value = '';
+  novaVersao(t.length > 28 ? t.slice(0, 28) + '…' : t);
+  sis('Demonstração: no sistema real este comando é aplicado pelo motor, a prancha é reconferida (medidas, sobreposições, números) e a nova versão aparece aqui na tela.');
+};
+$('cmd').oninput = () => $('erroChat').textContent = '';
+$('anexo').onchange = e => { if (e.target.files.length) sis('Arquivo recebido: ' + [...e.target.files].map(a => a.name).join(', ') + '.'); };
+$('selFmt').onchange = e => { add('voce', 'Você', 'Passa para ' + e.target.value); novaVersao('Folha ' + e.target.value); sis(`Demonstração: no sistema real a prancha é refeita em ${e.target.value}, com os quadros e a escala ajustados ao formato.`); };
+
+// ---------- versões ----------
+let versoes = [], atual = 1;
+function desenharVersoes() {
+  $('versoes').innerHTML = '';
+  versoes.forEach(v => {
+    const d = document.createElement('div'); d.className = 'ver' + (v.n === atual ? ' atual' : '');
+    d.innerHTML = `v${v.n}<small></small>`; d.querySelector('small').textContent = v.t;
+    d.onclick = () => { atual = v.n; desenharVersoes(); };
+    $('versoes').appendChild(d);
+  });
+}
+function novaVersao(t) { versoes.push({ n: versoes.length + 1, t }); atual = versoes.length; desenharVersoes(); }
+$('btnDesfazer').onclick = () => { if (versoes.length > 1) { versoes.pop(); atual = versoes.length; desenharVersoes(); sis('Última alteração desfeita.'); } };
+$('btnAprovar').onclick = () => sis('Planta marcada como aprovada. Agora o memorial descritivo pode ser gerado com os dados desta versão.');
+$('btnPagar').onclick = () => $('modalPix').style.display = 'flex';
+$('fecharPix').onclick = () => $('modalPix').style.display = 'none';
+
+// ---------- visor: zoom e arrastar ----------
+const visor = $('visor'), palco = $('palco');
+let esc = 1, tx = 0, ty = 0, arr = null;
+function aplicar() { palco.style.transform = `translate(${tx}px,${ty}px) scale(${esc})`; }
+function ajustar() { const w = visor.clientWidth, h = visor.clientHeight, iw = 1600, ih = 1600 * 1754 / 2481; esc = Math.min(w / iw, h / ih) * 0.97; tx = (w - iw * esc) / 2; ty = (h - ih * esc) / 2; aplicar(); }
+function zoom(f, cx, cy) { cx ??= visor.clientWidth / 2; cy ??= visor.clientHeight / 2; tx = cx - (cx - tx) * f; ty = cy - (cy - ty) * f; esc *= f; aplicar(); }
+$('zMais').onclick = () => zoom(1.25); $('zMenos').onclick = () => zoom(0.8); $('zAjustar').onclick = ajustar;
+visor.addEventListener('wheel', e => { e.preventDefault(); const r = visor.getBoundingClientRect(); zoom(e.deltaY < 0 ? 1.15 : 0.87, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+visor.addEventListener('pointerdown', e => {
+  if (e.target.closest('.zoom')) return;
+  if (e.target === $('rotulo')) { arr = { tipo: 'rot', x: e.clientX, y: e.clientY, l: parseFloat($('rotulo').style.left), t: parseFloat($('rotulo').style.top) }; }
+  else { arr = { tipo: 'pan', x: e.clientX, y: e.clientY, tx, ty }; visor.classList.add('arrastando'); }
+  visor.setPointerCapture(e.pointerId);
+});
+visor.addEventListener('pointermove', e => {
+  if (!arr) return;
+  if (arr.tipo === 'pan') { tx = arr.tx + e.clientX - arr.x; ty = arr.ty + e.clientY - arr.y; aplicar(); }
+  else { $('rotulo').style.left = arr.l + (e.clientX - arr.x) / esc + 'px'; $('rotulo').style.top = arr.t + (e.clientY - arr.y) / esc + 'px'; }
+});
+visor.addEventListener('pointerup', () => {
+  if (arr && arr.tipo === 'rot') { novaVersao('Rótulo movido'); sis('Rótulo movido. No sistema real, o motor reconfere a prancha inteira antes de liberar a versão.'); }
+  arr = null; visor.classList.remove('arrastando');
+});
+$('btnEditar').onclick = () => { const on = visor.classList.toggle('modo-edicao'); $('btnEditar').textContent = on ? 'Sair da edição' : 'Editar (arrastar)'; };
+window.addEventListener('resize', () => { if ($('trabalho').style.display === 'block') ajustar(); });
+</script>
+</body>
+</html>

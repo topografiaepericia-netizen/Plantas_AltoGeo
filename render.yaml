@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: altogeo-motor
+    runtime: docker
+    plan: free
+    region: virginia
+    healthCheckPath: /api/saude
+    envVars:
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://altogeo-plantas.netlify.app
