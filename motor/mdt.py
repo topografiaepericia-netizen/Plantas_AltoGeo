@@ -16,15 +16,20 @@ from shapely.strtree import STRtree
 
 
 class MDT:
-    def __init__(self, pontos, excluir=()):
-        uniq = {}
+    def __init__(self, pontos, excluir=(), tol=0.02):
+        """tol: pontos a menos de tol metros de um ponto já aceito entram uma vez só (o primeiro)"""
+        self.descartados = []
+        aceitos = []
         for o in pontos:
             if o['n'] in excluir or o.get('Z') is None:
                 continue
-            k = (round(o['E'], 3), round(o['N'], 3))
-            if k not in uniq:
-                uniq[k] = o
-        self.pontos = list(uniq.values())
+            dup = next((a for a in aceitos if abs(a['E'] - o['E']) < tol and abs(a['N'] - o['N']) < tol), None)
+            if dup is not None:
+                if abs(dup['Z'] - o['Z']) > 0.001 and dup['n'] != o['n']:
+                    self.descartados.append((o['n'], dup['n'], o['Z'], dup['Z']))
+                continue
+            aceitos.append(o)
+        self.pontos = aceitos
         self.xyz = np.array([[o['E'], o['N'], o['Z']] for o in self.pontos])
         self.tri = Triangulation(self.xyz[:, 0], self.xyz[:, 1])
         self.iz = LinearTriInterpolator(self.tri, self.xyz[:, 2])
@@ -87,10 +92,15 @@ class MDT:
                 pts += pc[1:]
             assert max(LineString(pts).distance(Point(p)) for p in sg) < 1e-6
             suaves.append((lev, pts))
+        # garantia final: se ainda houver cruzamento, a curva volta ao traçado linear do TIN (sem arredondar)
+        self.cruzamentos = 0
         for i in range(len(suaves)):
             for j in range(i + 1, len(suaves)):
-                if suaves[i][0] != suaves[j][0]:
-                    assert not LineString(suaves[i][1]).intersects(LineString(suaves[j][1])), 'curvas se cruzam'
+                if suaves[i][0] != suaves[j][0] and LineString(suaves[i][1]).intersects(LineString(suaves[j][1])):
+                    suaves[i] = (raw[i][0], raw[i][1])
+                    suaves[j] = (raw[j][0], raw[j][1])
+                    if LineString(suaves[i][1]).intersects(LineString(suaves[j][1])):
+                        self.cruzamentos += 1
         out = []
         for lev, pts in suaves:
             g = LineString(pts).intersection(regiao)

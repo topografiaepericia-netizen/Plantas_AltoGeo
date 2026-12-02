@@ -79,13 +79,24 @@ class Prancha:
         if 'alinhamento' in self.via and 'alinhamento_oposto' in self.via:
             self.eixo = linha_media(self.via['alinhamento'], self.via['alinhamento_oposto'])
         # MDT e curvas
-        self.mdt = MDT(lev['pontos'], excluir=exc)
         reg = [self.LOT]
         if 'alinhamento' in self.via and 'alinhamento_oposto' in self.via:
             reg.append(Polygon(self.via['alinhamento'] + self.via['alinhamento_oposto'][::-1]).buffer(0))
-        self.REGIAO = unary_union(reg).intersection(self.mdt.casco)
+        area_util = unary_union(reg)
+        # pontos muito longe do terreno e da via (ex.: só para medir a esquina) não entram no MDT – listados para conferência
+        dist_max = c.get('mdt_distancia_max', 15.0)
+        longe = [p['n'] for p in lev['pontos'] if p['n'] not in exc and p.get('Z') is not None
+                 and area_util.distance(Point(p['E'], p['N'])) > dist_max]
+        if longe:
+            self.rel['avisos'].append(f'Pontos a mais de {fa(dist_max)} m do terreno/via fora do MDT (confirmar): ' + ', '.join(sorted(set(longe))))
+        self.mdt = MDT(lev['pontos'], excluir=exc | set(longe))
+        for a, b, za, zb in sorted(set(self.mdt.descartados)):
+            self.rel['avisos'].append(f'Ponto {a} (cota {fa(za)}) na mesma posição de {b} (cota {fa(zb)}): usado só {b} no MDT – conferir.')
+        self.REGIAO = area_util.intersection(self.mdt.casco)
         eq = c.get('equidistancia', 0.5)
         self.curvas = self.mdt.curvas(self.REGIAO, eq, c.get('mestra', 2.5))
+        if self.mdt.cruzamentos:
+            self.rel['erros'].append(f'{self.mdt.cruzamentos} cruzamento(s) de curvas de nível – conferir pontos com cota duvidosa.')
         self.rel['conferencias'].append(f'MDT: {len(self.mdt.pontos)} pontos, {len(self.mdt.tri.triangles)} triângulos; '
                                         f'{len(self.curvas)} trechos de curva sem cruzamento')
 

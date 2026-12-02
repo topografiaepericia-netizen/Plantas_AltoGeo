@@ -7,70 +7,51 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="assets/logo_alto_geo.svg">
 <style>
-:root{--esc:#2E2E2E;--cin:#808080;--lin:#e2e2e2;--fundo:#f4f4f2;--branco:#fff;--ver:#c40000;--azul:#1F3FBF;--ok:#1d7a3a;--r:10px}
+:root{--esc:#2E2E2E;--lin:#e2e2e2;--fundo:#f4f4f2;--ver:#c40000;--azul:#1F3FBF;--ok:#1d7a3a;--r:10px}
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--fundo);color:var(--esc);font-size:15px}
-header{display:flex;align-items:center;gap:14px;padding:10px 18px;background:var(--branco);border-bottom:1px solid var(--lin)}
+header{display:flex;align-items:center;gap:14px;padding:10px 18px;background:#fff;border-bottom:1px solid var(--lin)}
 header img{height:26px}
 header .sl{font-size:11px;letter-spacing:.06em;color:#6b6b6b}
 header .esp{flex:1}
-header .tag{font-size:12px;background:#fff4d6;color:#7a5600;border:1px solid #f0d58a;padding:4px 10px;border-radius:20px}
+#status{font-size:12px;padding:4px 10px;border-radius:20px;border:1px solid #ccc;color:#555}
+#status.on{background:#e7f6ec;border-color:#9fd6b1;color:#1d7a3a}
+#status.off{background:#fff4d6;border-color:#f0d58a;color:#7a5600}
 main{max-width:1280px;margin:0 auto;padding:18px}
-h1{font-size:22px;margin:4px 0 4px}
-h2{font-size:16px;margin:22px 0 10px}
+h1{font-size:22px;margin:4px 0}
+h2{font-size:16px;margin:24px 0 10px}
 p.sub{color:#555;margin:0 0 14px}
-.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-.card{background:var(--branco);border:1px solid var(--lin);border-radius:var(--r);padding:12px 14px;cursor:pointer;transition:.12s}
-.card:hover{border-color:#bbb}
-.card.sel{border:2px solid var(--esc);padding:11px 13px}
-.card b{display:block;font-size:14px;margin-bottom:3px}
-.card span{font-size:12px;color:#666}
-.formatos{display:flex;gap:8px;flex-wrap:wrap}
-.fmt{background:var(--branco);border:1px solid var(--lin);border-radius:8px;padding:10px 16px;cursor:pointer;font-weight:bold}
-.fmt.sel{background:var(--esc);color:#fff;border-color:var(--esc)}
-.drop{background:var(--branco);border:2px dashed #c9c9c9;border-radius:var(--r);padding:22px;text-align:center;color:#666}
-.drop.tem{border-color:var(--ok);color:var(--ok)}
-button,.btn{font:inherit;border-radius:8px;border:1px solid #bdbdbd;background:var(--branco);padding:9px 14px;cursor:pointer;color:var(--esc)}
+.card{background:#fff;border:1px solid var(--lin);border-radius:var(--r);padding:14px 16px}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.opc{background:#fff;border:1px solid var(--lin);border-radius:var(--r);padding:11px 13px;cursor:pointer}
+.opc.sel{border:2px solid var(--esc);padding:10px 12px}
+.opc.off{opacity:.45;cursor:not-allowed}
+.opc b{display:block;font-size:14px;margin-bottom:2px}
+.opc span{font-size:12px;color:#666}
+.linha{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+label.campo{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#444;flex:1;min-width:200px}
+input,select,textarea{font:inherit;padding:9px 11px;border:1px solid #c9c9c9;border-radius:8px;background:#fff}
+textarea{min-height:90px;font-family:monospace;font-size:12px}
+button{font:inherit;border-radius:8px;border:1px solid #bdbdbd;background:#fff;padding:9px 14px;cursor:pointer;color:var(--esc)}
 button:hover{background:#f2f2f2}
+button:disabled{opacity:.5;cursor:wait}
 .prim{background:var(--esc);color:#fff;border-color:var(--esc)}
 .prim:hover{background:#000}
-.pix{background:#0b7a64;color:#fff;border-color:#0b7a64}
-.pix:hover{background:#08614f}
 .err{color:var(--ver);font-size:13px;margin-top:8px;min-height:18px}
-/* tela de trabalho */
-#trabalho{display:none}
-.chat{background:var(--branco);border:1px solid var(--lin);border-radius:var(--r);padding:12px}
-.msgs{max-height:190px;overflow-y:auto;font-size:14px;line-height:1.5;padding:2px 4px 8px}
-.msg{margin:0 0 8px}
-.msg.voce b{color:var(--esc)}
-.msg.sis{color:#444}
-.msg.sis b{color:var(--azul)}
-.entrada{display:flex;gap:8px;border-top:1px solid var(--lin);padding-top:10px}
-.entrada input{flex:1;font:inherit;padding:10px 12px;border:1px solid #c9c9c9;border-radius:8px}
-.barra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
-.barra select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #bdbdbd;background:#fff}
-.barra .esp{flex:1}
-.area{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px}
-.versoes{display:flex;flex-direction:column;gap:6px}
-.ver{background:var(--branco);border:1px solid var(--lin);border-radius:8px;padding:8px;font-size:13px;cursor:pointer}
-.ver.atual{border:2px solid var(--azul);color:var(--azul);padding:7px}
-.ver small{display:block;color:#777;font-size:11px}
-.visor{position:relative;background:#d9d9d6;border:1px solid var(--lin);border-radius:var(--r);height:68vh;min-height:420px;overflow:hidden;cursor:grab}
-.visor.arrastando{cursor:grabbing}
-.palco{position:absolute;left:0;top:0;transform-origin:0 0}
-.palco img{display:block;width:1600px;box-shadow:0 2px 10px rgba(0,0,0,.25);user-select:none;-webkit-user-drag:none}
-.zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;z-index:5}
-.zoom button{padding:6px 11px;font-weight:bold}
-.rotulo-edit{position:absolute;display:none;border:1.5px dashed var(--azul);background:rgba(255,255,255,.85);color:var(--azul);font-size:12px;font-weight:bold;padding:3px 7px;border-radius:4px;cursor:move;z-index:4}
-.modo-edicao .rotulo-edit{display:block}
-.aviso-edit{display:none;position:absolute;left:10px;top:10px;background:var(--azul);color:#fff;font-size:12px;padding:6px 10px;border-radius:6px;z-index:5}
-.modo-edicao .aviso-edit{display:block}
-.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center;z-index:20}
-.modal .box{background:#fff;border-radius:12px;padding:20px 22px;max-width:440px;width:92%}
-.modal h3{margin:0 0 8px;font-size:17px}
-.qr{width:160px;height:160px;margin:12px auto;background:repeating-linear-gradient(45deg,#eee 0 8px,#fafafa 8px 16px);border:1px solid #ccc;display:flex;align-items:center;justify-content:center;font-size:12px;color:#888;text-align:center}
+.ok{color:var(--ok)}
+#mapa{width:100%;height:440px;background:#fbfbfa;border:1px solid var(--lin);border-radius:8px;cursor:crosshair}
+.pt{fill:#1F3FBF}
+.pt.sel{fill:#c40000}
+.pt:hover{fill:#e08a00}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid var(--lin);padding:6px 8px;text-align:left}
+td input{width:100%;padding:6px 8px}
+.res{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px}
+.res img{width:100%;border:1px solid var(--lin);border-radius:8px;background:#fff}
+.lista{font-size:13px;line-height:1.5;margin:0;padding-left:18px}
+details summary{cursor:pointer;font-size:14px;margin:6px 0}
 footer{font-size:12px;color:#777;text-align:center;padding:18px}
-@media(max-width:760px){.area{grid-template-columns:1fr}.versoes{flex-direction:row;overflow-x:auto}.ver{min-width:110px}.visor{height:55vh}}
+@media(max-width:860px){.res{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -78,206 +59,247 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
   <img src="assets/logo_alto_geo.svg" alt="ALTO GEO">
   <div class="sl">SUA CONFIANÇA EM CADA MEDIDA</div>
   <div class="esp"></div>
-  <div class="tag">Demonstração – motor ainda não conectado</div>
+  <div id="status">verificando servidor…</div>
 </header>
-
 <main>
-<!-- ===================== TELA 1: NOVO TRABALHO ===================== -->
-<section id="inicio">
-  <h1>Novo trabalho</h1>
-  <p class="sub">Escolha a finalidade e o formato da folha. Depois é tudo por comando, no chat.</p>
+<h1>Novo trabalho</h1>
+<p class="sub">Fase de testes. Por enquanto só o planialtimétrico em A3 está disponível. As outras finalidades e formatos entram nas próximas etapas.</p>
 
-  <h2>1. Finalidade da planta</h2>
-  <div class="grade" id="finalidades"></div>
+<h2>1. Finalidade e folha</h2>
+<div class="grade" id="finalidades"></div>
+<div class="linha" style="margin-top:10px" id="formatos"></div>
 
-  <h2>2. Formato da folha</h2>
-  <div class="formatos" id="formatos"></div>
-
-  <h2>3. Levantamento de campo</h2>
-  <label class="drop" id="drop">
-    <input type="file" id="arquivo" accept=".dxf,.txt,.csv,.kml,.kmz" hidden multiple>
-    <span id="dropTxt">Clique para enviar o levantamento (DXF, TXT, CSV, KML ou KMZ)</span>
-  </label>
-
-  <div style="margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    <button class="prim" id="comecar">Começar</button>
-    <button id="exemplo">Ver exemplo pronto (Florianópolis)</button>
+<h2>2. Levantamento de campo</h2>
+<div class="card">
+  <div class="linha">
+    <input type="file" id="arq" accept=".dxf,.txt,.csv,.kml,.kmz">
+    <button id="btnLer">Ler arquivo</button>
+    <span id="infoLer" style="font-size:13px;color:#555"></span>
   </div>
-  <div class="err" id="erroInicio"></div>
-</section>
-
-<!-- ===================== TELA 2: TRABALHO ===================== -->
-<section id="trabalho">
-  <div class="chat">
-    <div class="msgs" id="msgs"></div>
-    <form class="entrada" id="formChat">
-      <label class="btn" title="Enviar arquivos" style="display:flex;align-items:center">📎<input type="file" id="anexo" hidden multiple></label>
-      <input id="cmd" autocomplete="off" placeholder="Escreva o que quer ajustar na planta (ex.: coloque o 12,77 mais para a esquerda)">
-      <button class="prim" type="submit">Enviar</button>
-    </form>
-    <div class="err" id="erroChat"></div>
-  </div>
-
-  <div class="barra">
-    <label for="selFmt" style="font-size:13px">Folha:</label>
-    <select id="selFmt"></select>
-    <button id="btnEditar">Editar (arrastar)</button>
-    <button id="btnDesfazer">Desfazer</button>
-    <span class="esp"></span>
-    <button id="btnAprovar">Aprovar planta</button>
-    <button class="pix" id="btnPagar">Pagar e baixar (Pix)</button>
-  </div>
-
-  <div class="area">
-    <div class="versoes" id="versoes"></div>
-    <div class="visor" id="visor">
-      <div class="aviso-edit">Modo edição: arraste o rótulo azul. Ao soltar, o sistema reconfere toda a prancha.</div>
-      <div class="palco" id="palco">
-        <img id="prancha" src="assets/prancha_floripa_previa.jpg" alt="Prévia da prancha">
-        <div class="rotulo-edit" id="rotulo" style="left:640px;top:300px">Seção A-A</div>
-      </div>
-      <div class="zoom">
-        <button id="zMenos" aria-label="Diminuir zoom">−</button>
-        <button id="zAjustar">Ajustar</button>
-        <button id="zMais" aria-label="Aumentar zoom">+</button>
-      </div>
-    </div>
-  </div>
-</section>
-</main>
-
-<div class="modal" id="modalPix">
-  <div class="box">
-    <h3>Pagamento por Pix</h3>
-    <p style="margin:0;color:#555;font-size:14px">No sistema real, aqui aparece o QR Code e o Pix copia e cola. Assim que o pagamento é confirmado, o download do PDF e do DXF é liberado na hora, sem intervenção manual.</p>
-    <div class="qr">QR Code Pix<br>(demonstração)</div>
-    <p style="font-size:13px;color:#777;margin:0 0 12px">Intermediador do Pix ainda não definido.</p>
-    <div style="text-align:right"><button class="prim" id="fecharPix">Fechar</button></div>
-  </div>
+  <div class="err" id="errLer"></div>
 </div>
 
-<footer>ALTO GEO – CRISTIANO CAVALHEIRO ASSESSORIA TOPOGRAFIA E PERÍCIA RURAL LTDA · Gerador de plantas topográficas e memoriais descritivos (versão de demonstração)</footer>
+<div id="passo3" style="display:none">
+<h2>3. Perímetro (clique nos vértices em sentido horário, começando pela frente)</h2>
+<div class="card">
+  <svg id="mapa"></svg>
+  <div class="linha" style="margin-top:8px">
+    <span style="font-size:13px">Ordem: <b id="ordem">—</b></span>
+    <span class="esp" style="flex:1"></span>
+    <input id="ordemTxt" placeholder="ou digite os pontos: V13, V2, V98, V85" style="min-width:260px">
+    <button id="btnOrdemTxt">Aplicar</button>
+    <button id="btnDesfazerPt">Desfazer último</button>
+    <button id="btnLimparPt">Limpar</button>
+  </div>
+  <div class="err" id="errPer"></div>
+</div>
+
+<h2>4. Confrontantes (um por lado)</h2>
+<div class="card"><table><thead><tr><th style="width:110px">Lado</th><th>Confrontante (nome, via ou inscrição)</th><th style="width:220px">CPF/CNPJ (opcional)</th></tr></thead><tbody id="tbConf"></tbody></table></div>
+
+<h2>5. Dados da planta e do carimbo</h2>
+<div class="card">
+  <div class="linha">
+    <label class="campo">Proprietário(a)<input id="c_prop"></label>
+    <label class="campo">CPF/CNPJ do proprietário<input id="c_propdoc"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Endereço do imóvel<input id="c_end"></label>
+    <label class="campo">Município/UF<input id="c_mun" placeholder="FLORIANÓPOLIS/SC"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Matrícula e RI<input id="c_mat"></label>
+    <label class="campo">CNS do cartório<input id="c_cns"></label>
+    <label class="campo">Inscrição imobiliária<input id="c_insc"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">ART/TRT nº<input id="c_art"></label>
+    <label class="campo">Data da planta<input id="c_data" placeholder="DEZEMBRO/2026"></label>
+    <label class="campo">Data do levantamento<input id="c_datalev"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Fuso UTM<select id="c_fuso"><option value="31982|22 S|51° O">22 S (MC 51° O)</option><option value="31983|23 S|45° O">23 S (MC 45° O)</option><option value="31981|21 S|57° O">21 S (MC 57° O)</option></select></label>
+    <label class="campo">Método do levantamento<input id="c_met" placeholder="GNSS RTK"></label>
+    <label class="campo">Base<input id="c_base" placeholder="base própria com coordenadas corrigidas pelo IBGE-PPP (SIRGAS 2000)"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Ponto da RN (nº do ponto)<input id="c_rn"></label>
+    <label class="campo">Datum vertical<input id="c_dv" placeholder="Datum Vertical de Imbituba/SC"></label>
+    <label class="campo">Linha de endereço sob o título<input id="c_local"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Imagem da Planta de Situação (Google Earth, opcional)<input type="file" id="arqSit" accept=".png,.jpg,.jpeg"></label>
+  </div>
+  <details><summary>Avançado: via, recuo, esquina, seção (JSON)</summary>
+    <p style="font-size:12px;color:#666;margin:4px 0">Campos extras no formato do motor (via, recuo, esquina, secao, excluir_mdt, dreno). Deixe vazio se não tiver.</p>
+    <textarea id="c_av" placeholder='{"recuo": {"dist_eixo": 6.0, "afastamento": 10.0, "fonte": "Consulta de Viabilidade nº ..."}}'></textarea>
+  </details>
+  <p style="font-size:12px;color:#777">Pontos sobrepostos no desenho: use o campo de digitar os números. Campos em branco saem como [A PREENCHER] em vermelho na planta. Nada é inventado.</p>
+</div>
+
+<h2>6. Gerar</h2>
+<div class="card">
+  <div class="linha">
+    <button class="prim" id="btnGerar">Gerar prancha</button>
+    <span id="infoGerar" style="font-size:13px;color:#555"></span>
+  </div>
+  <div class="err" id="errGerar"></div>
+</div>
+</div>
+
+<div id="resultado" style="display:none">
+<h2>Resultado</h2>
+<div class="res">
+  <div><img id="imgPrevia" alt="Prévia da prancha"></div>
+  <div class="card">
+    <div id="resumo" style="font-size:14px;margin-bottom:8px"></div>
+    <b style="font-size:13px">Erros que bloqueiam</b><ul class="lista" id="lErros"></ul>
+    <b style="font-size:13px">Avisos</b><ul class="lista" id="lAvisos"></ul>
+    <b style="font-size:13px">Pendências</b><ul class="lista" id="lPend"></ul>
+    <b style="font-size:13px">Conferências</b><ul class="lista" id="lConf"></ul>
+    <hr style="border:none;border-top:1px solid var(--lin);margin:12px 0">
+    <label class="campo">Chave de administrador (fase de testes)<input type="password" id="token" autocomplete="off"></label>
+    <div class="linha" style="margin-top:8px">
+      <button id="btnPdf">Baixar PDF</button>
+      <button id="btnDxf">Baixar DXF</button>
+    </div>
+    <p style="font-size:12px;color:#777">Na versão de venda, o download é liberado pelo Pix.</p>
+    <div class="err" id="errDown"></div>
+  </div>
+</div>
+</div>
+</main>
+<footer>ALTO GEO – Gerador de plantas topográficas e memoriais descritivos (fase de testes)</footer>
 
 <script>
-const FINALIDADES = [
-  ['Planialtimétrico','Curvas de nível, perfil e vistas 3D'],
-  ['Planimétrico cadastral','Perímetro, edificações e via'],
-  ['Desmembramento / desdobro','Planta geral e plantas individuais'],
-  ['Unificação','Situação anterior e proposta'],
-  ['Retificação de área','Matrícula × levantado (art. 213)'],
-  ['Usucapião','Planta e memorial (art. 216-A)'],
-  ['Georreferenciamento rural','Peças complementares ao SIGEF'],
-  ['Mapa de declividade','Classes e quadro de áreas'],
-  ['Volumetria (corte e aterro)','Isocotas e quadro de volumes'],
-  ['Loteamento / condomínio','Quadras, lotes e quadro de áreas'],
-  ['REURB','Núcleo, lotes e áreas públicas'],
-  ['Outra finalidade','Descreva no chat']
-];
-const FORMATOS = ['Automático','A4','A3','A2','A1','A0'];
-let fin = null, fmt = 'Automático', arquivos = [];
+const API = 'https://altogeo-motor.onrender.com';
 const $ = id => document.getElementById(id);
+const FIN = [['Planialtimétrico', 'Curvas, cotas e via', true], ['Planimétrico cadastral', 'em breve', false], ['Desmembramento', 'em breve', false],
+  ['Unificação', 'em breve', false], ['Retificação de área', 'em breve', false], ['Usucapião', 'em breve', false], ['Georreferenciamento rural', 'em breve', false],
+  ['Mapa de declividade', 'em breve', false], ['Volumetria', 'em breve', false]];
+FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.className = 'opc' + (on ? ' sel' : ' off'); d.innerHTML = `<b>${t}</b><span>${s}</span>`; $('finalidades').appendChild(d); });
+['A4', 'A3', 'A2', 'A1', 'A0'].forEach(f => { const d = document.createElement('div'); d.className = 'opc' + (f === 'A3' ? ' sel' : ' off'); d.style.minWidth = '70px'; d.innerHTML = `<b>${f}</b><span>${f === 'A3' ? 'disponível' : 'em breve'}</span>`; $('formatos').appendChild(d); });
 
-FINALIDADES.forEach(([t, s], i) => {
-  const d = document.createElement('div');
-  d.className = 'card'; d.innerHTML = `<b>${t}</b><span>${s}</span>`;
-  d.onclick = () => { fin = t; document.querySelectorAll('.card').forEach(c => c.classList.remove('sel')); d.classList.add('sel'); $('erroInicio').textContent = ''; };
-  $('finalidades').appendChild(d);
-});
-FORMATOS.forEach(f => {
-  const b = document.createElement('div');
-  b.className = 'fmt' + (f === fmt ? ' sel' : ''); b.textContent = f;
-  b.onclick = () => { fmt = f; document.querySelectorAll('.fmt').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); };
-  $('formatos').appendChild(b);
-  const o = document.createElement('option'); o.textContent = f; $('selFmt').appendChild(o);
-});
-$('arquivo').onchange = e => {
-  arquivos = [...e.target.files];
-  const ok = arquivos.filter(a => /\.(dxf|txt|csv|kml|kmz)$/i.test(a.name));
-  if (!arquivos.length) return;
-  if (ok.length !== arquivos.length) { $('erroInicio').textContent = 'Formato não aceito. Envie DXF, TXT, CSV, KML ou KMZ.'; arquivos = ok; }
-  else $('erroInicio').textContent = '';
-  $('drop').classList.toggle('tem', arquivos.length > 0);
-  $('dropTxt').textContent = arquivos.length ? arquivos.map(a => a.name).join(', ') : 'Clique para enviar o levantamento (DXF, TXT, CSV, KML ou KMZ)';
-};
-
-function abrir(exemplo) {
-  $('inicio').style.display = 'none'; $('trabalho').style.display = 'block';
-  $('selFmt').value = exemplo ? 'A3' : fmt;
-  versoes = [{ n: 1, t: exemplo ? 'Planta gerada' : 'Prancha inicial' }]; atual = 1; desenharVersoes();
-  if (exemplo) {
-    sis('Exemplo: levantamento planialtimétrico da Servidão João José Adriano, Florianópolis. Prancha A3, escala 1:250, gerada pelo motor ALTO GEO.');
-    sis('Conferências: área 366,23 m², perímetro 82,72 m, ângulos internos 360°, fechamento zero. Todos os 4 lados com medida, 0 textos sobrepostos.');
-  } else {
-    sis(`Finalidade: ${fin}. Folha: ${fmt}. Arquivo: ${arquivos.map(a => a.name).join(', ')}.`);
-    sis('Na versão de demonstração o motor ainda não está conectado, então a prancha mostrada é o exemplo de Florianópolis. No sistema real, aqui começam as perguntas do checklist, uma de cada vez.');
-  }
-  setTimeout(ajustar, 50);
+// status do servidor (o plano grátis "dorme": a primeira chamada pode levar ~1 min)
+async function verificar() {
+  $('status').textContent = 'acordando o servidor…'; $('status').className = 'off';
+  try { const r = await fetch(API + '/api/saude'); if (r.ok) { $('status').textContent = 'servidor no ar'; $('status').className = 'on'; return; } } catch (e) {}
+  $('status').textContent = 'servidor indisponível'; $('status').className = 'off';
 }
-$('comecar').onclick = () => {
-  if (!fin) { $('erroInicio').textContent = 'Escolha a finalidade da planta.'; return; }
-  if (!arquivos.length) { $('erroInicio').textContent = 'Envie o arquivo do levantamento.'; return; }
-  abrir(false);
-};
-$('exemplo').onclick = () => abrir(true);
+verificar();
 
-// ---------- chat ----------
-function add(cls, quem, txt) { const p = document.createElement('p'); p.className = 'msg ' + cls; p.innerHTML = `<b>${quem}:</b> `; p.appendChild(document.createTextNode(txt)); $('msgs').appendChild(p); $('msgs').scrollTop = 1e9; }
-const sis = t => add('sis', 'Sistema', t);
-$('formChat').onsubmit = e => {
-  e.preventDefault();
-  const t = $('cmd').value.trim();
-  if (!t) { $('erroChat').textContent = 'Escreva um comando antes de enviar.'; return; }
-  $('erroChat').textContent = '';
-  add('voce', 'Você', t); $('cmd').value = '';
-  novaVersao(t.length > 28 ? t.slice(0, 28) + '…' : t);
-  sis('Demonstração: no sistema real este comando é aplicado pelo motor, a prancha é reconferida (medidas, sobreposições, números) e a nova versão aparece aqui na tela.');
-};
-$('cmd').oninput = () => $('erroChat').textContent = '';
-$('anexo').onchange = e => { if (e.target.files.length) sis('Arquivo recebido: ' + [...e.target.files].map(a => a.name).join(', ') + '.'); };
-$('selFmt').onchange = e => { add('voce', 'Você', 'Passa para ' + e.target.value); novaVersao('Folha ' + e.target.value); sis(`Demonstração: no sistema real a prancha é refeita em ${e.target.value}, com os quadros e a escala ajustados ao formato.`); };
+let dados = null, ordem = [];
+async function erroDe(r) { try { const j = await r.json(); return j.detail || j.erro || JSON.stringify(j); } catch (e) { return 'Erro ' + r.status; } }
 
-// ---------- versões ----------
-let versoes = [], atual = 1;
-function desenharVersoes() {
-  $('versoes').innerHTML = '';
-  versoes.forEach(v => {
-    const d = document.createElement('div'); d.className = 'ver' + (v.n === atual ? ' atual' : '');
-    d.innerHTML = `v${v.n}<small></small>`; d.querySelector('small').textContent = v.t;
-    d.onclick = () => { atual = v.n; desenharVersoes(); };
-    $('versoes').appendChild(d);
+$('btnLer').onclick = async () => {
+  $('errLer').textContent = '';
+  const f = $('arq').files[0];
+  if (!f) { $('errLer').textContent = 'Escolha o arquivo do levantamento.'; return; }
+  $('btnLer').disabled = true; $('infoLer').textContent = 'lendo… (a primeira vez pode levar até 1 minuto)';
+  try {
+    const fd = new FormData(); fd.append('levantamento', f);
+    const r = await fetch(API + '/api/ler', { method: 'POST', body: fd });
+    if (!r.ok) throw new Error(await erroDe(r));
+    dados = await r.json(); ordem = [];
+    $('infoLer').innerHTML = `<span class="ok">${dados.formato}: ${dados.pontos.length} pontos, ${dados.linhas.length} linhas.</span>` + (dados.avisos.length ? ' Avisos: ' + dados.avisos.join(' | ') : '');
+    $('passo3').style.display = 'block'; desenhar(); tabela();
+  } catch (e) { $('errLer').textContent = e.message; $('infoLer').textContent = ''; }
+  $('btnLer').disabled = false;
+};
+
+function desenhar() {
+  const svg = $('mapa'); svg.innerHTML = '';
+  const P = dados.pontos; if (!P.length) return;
+  const xs = P.map(p => p.E), ys = P.map(p => p.N);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const W = svg.clientWidth || 900, H = svg.clientHeight || 440, m = 30;
+  const k = Math.min((W - 2 * m) / Math.max(x1 - x0, 1e-6), (H - 2 * m) / Math.max(y1 - y0, 1e-6));
+  const X = e => m + (e - x0) * k + ((W - 2 * m) - (x1 - x0) * k) / 2, Y = n => H - m - (n - y0) * k - ((H - 2 * m) - (y1 - y0) * k) / 2;
+  const ns = 'http://www.w3.org/2000/svg';
+  dados.linhas.forEach(l => { const pl = document.createElementNS(ns, 'polyline'); pl.setAttribute('points', l.coords.map(c => X(c[0]) + ',' + Y(c[1])).join(' ')); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', '#bbb'); pl.setAttribute('stroke-width', '1'); svg.appendChild(pl); });
+  if (ordem.length > 1) { const pg = document.createElementNS(ns, 'polygon'); const pts = ordem.map(n => P.find(p => p.n === n)); pg.setAttribute('points', pts.map(p => X(p.E) + ',' + Y(p.N)).join(' ')); pg.setAttribute('fill', 'rgba(196,0,0,.08)'); pg.setAttribute('stroke', '#c40000'); pg.setAttribute('stroke-width', '2'); svg.appendChild(pg); }
+  P.forEach(p => {
+    const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', X(p.E)); c.setAttribute('cy', Y(p.N)); c.setAttribute('r', ordem.includes(p.n) ? 6 : 4);
+    c.setAttribute('class', 'pt' + (ordem.includes(p.n) ? ' sel' : ''));
+    const t = document.createElementNS(ns, 'title'); t.textContent = `${p.n} – ${p.cod || ''} – Z ${p.Z ?? '–'}`; c.appendChild(t);
+    c.onclick = () => { if (!ordem.includes(p.n)) { ordem.push(p.n); desenhar(); tabela(); } };
+    svg.appendChild(c);
+    const i = ordem.indexOf(p.n);
+    if (i >= 0) { const tx = document.createElementNS(ns, 'text'); tx.setAttribute('x', X(p.E) + 8); tx.setAttribute('y', Y(p.N) - 6); tx.setAttribute('font-size', '12'); tx.setAttribute('font-weight', 'bold'); tx.setAttribute('fill', '#c40000'); tx.textContent = 'V' + String(i + 1).padStart(2, '0') + ' (' + p.n + ')'; svg.appendChild(tx); }
+  });
+  $('ordem').textContent = ordem.length ? ordem.join(' → ') : '—';
+}
+$('btnOrdemTxt').onclick = () => {
+  $('errPer').textContent = '';
+  const nomes = $('ordemTxt').value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+  const falta = nomes.filter(n => !dados.pontos.some(p => p.n === n));
+  if (falta.length) { $('errPer').textContent = 'Pontos não encontrados no arquivo: ' + falta.join(', '); return; }
+  if (new Set(nomes).size !== nomes.length) { $('errPer').textContent = 'Há ponto repetido na lista.'; return; }
+  ordem = nomes; desenhar(); tabela();
+};
+$('btnDesfazerPt').onclick = () => { ordem.pop(); desenhar(); tabela(); };
+$('btnLimparPt').onclick = () => { ordem = []; desenhar(); tabela(); };
+window.addEventListener('resize', () => dados && desenhar());
+
+function tabela() {
+  const tb = $('tbConf'); const antigos = [...tb.querySelectorAll('tr')].map(tr => [tr.querySelector('.cn').value, tr.querySelector('.cd').value]);
+  tb.innerHTML = '';
+  ordem.forEach((n, i) => {
+    const tr = document.createElement('tr'); const a = 'V' + String(i + 1).padStart(2, '0'), b = 'V' + String((i + 1) % ordem.length + 1).padStart(2, '0');
+    tr.innerHTML = `<td>${a} – ${b}</td><td><input class="cn"></td><td><input class="cd"></td>`;
+    if (antigos[i]) { tr.querySelector('.cn').value = antigos[i][0]; tr.querySelector('.cd').value = antigos[i][1]; }
+    tb.appendChild(tr);
   });
 }
-function novaVersao(t) { versoes.push({ n: versoes.length + 1, t }); atual = versoes.length; desenharVersoes(); }
-$('btnDesfazer').onclick = () => { if (versoes.length > 1) { versoes.pop(); atual = versoes.length; desenharVersoes(); sis('Última alteração desfeita.'); } };
-$('btnAprovar').onclick = () => sis('Planta marcada como aprovada. Agora o memorial descritivo pode ser gerado com os dados desta versão.');
-$('btnPagar').onclick = () => $('modalPix').style.display = 'flex';
-$('fecharPix').onclick = () => $('modalPix').style.display = 'none';
 
-// ---------- visor: zoom e arrastar ----------
-const visor = $('visor'), palco = $('palco');
-let esc = 1, tx = 0, ty = 0, arr = null;
-function aplicar() { palco.style.transform = `translate(${tx}px,${ty}px) scale(${esc})`; }
-function ajustar() { const w = visor.clientWidth, h = visor.clientHeight, iw = 1600, ih = 1600 * 1754 / 2481; esc = Math.min(w / iw, h / ih) * 0.97; tx = (w - iw * esc) / 2; ty = (h - ih * esc) / 2; aplicar(); }
-function zoom(f, cx, cy) { cx ??= visor.clientWidth / 2; cy ??= visor.clientHeight / 2; tx = cx - (cx - tx) * f; ty = cy - (cy - ty) * f; esc *= f; aplicar(); }
-$('zMais').onclick = () => zoom(1.25); $('zMenos').onclick = () => zoom(0.8); $('zAjustar').onclick = ajustar;
-visor.addEventListener('wheel', e => { e.preventDefault(); const r = visor.getBoundingClientRect(); zoom(e.deltaY < 0 ? 1.15 : 0.87, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-visor.addEventListener('pointerdown', e => {
-  if (e.target.closest('.zoom')) return;
-  if (e.target === $('rotulo')) { arr = { tipo: 'rot', x: e.clientX, y: e.clientY, l: parseFloat($('rotulo').style.left), t: parseFloat($('rotulo').style.top) }; }
-  else { arr = { tipo: 'pan', x: e.clientX, y: e.clientY, tx, ty }; visor.classList.add('arrastando'); }
-  visor.setPointerCapture(e.pointerId);
-});
-visor.addEventListener('pointermove', e => {
-  if (!arr) return;
-  if (arr.tipo === 'pan') { tx = arr.tx + e.clientX - arr.x; ty = arr.ty + e.clientY - arr.y; aplicar(); }
-  else { $('rotulo').style.left = arr.l + (e.clientX - arr.x) / esc + 'px'; $('rotulo').style.top = arr.t + (e.clientY - arr.y) / esc + 'px'; }
-});
-visor.addEventListener('pointerup', () => {
-  if (arr && arr.tipo === 'rot') { novaVersao('Rótulo movido'); sis('Rótulo movido. No sistema real, o motor reconfere a prancha inteira antes de liberar a versão.'); }
-  arr = null; visor.classList.remove('arrastando');
-});
-$('btnEditar').onclick = () => { const on = visor.classList.toggle('modo-edicao'); $('btnEditar').textContent = on ? 'Sair da edição' : 'Editar (arrastar)'; };
-window.addEventListener('resize', () => { if ($('trabalho').style.display === 'block') ajustar(); });
+$('btnGerar').onclick = async () => {
+  $('errGerar').textContent = '';
+  if (ordem.length < 3) { $('errGerar').textContent = 'Marque pelo menos 3 vértices do perímetro no desenho.'; return; }
+  let av = {};
+  if ($('c_av').value.trim()) { try { av = JSON.parse($('c_av').value); } catch (e) { $('errGerar').textContent = 'O campo Avançado não é um JSON válido.'; return; } }
+  const [epsg, fuso, mc] = $('c_fuso').value.split('|');
+  const v = id => $(id).value.trim() || null;
+  const cfg = Object.assign({
+    epsg: +epsg, fuso, mc, perimetro: ordem, escala: 250,
+    confrontantes: [...$('tbConf').querySelectorAll('tr')].map(tr => ({ nome: tr.querySelector('.cn').value.trim() || null, doc: tr.querySelector('.cd').value.trim() })),
+    rn: v('c_rn'), local_linha: v('c_local'),
+    levantamento_info: { metodo: v('c_met'), data: v('c_datalev'), base: v('c_base'), datum_vertical: v('c_dv'), precisao: null },
+    carimbo: { proprietario: v('c_prop'), proprietario_doc: v('c_propdoc') || '', endereco: v('c_end'), municipio: v('c_mun'), matricula: v('c_mat'), cns: v('c_cns'),
+      inscricao: v('c_insc'), art: v('c_art'), data: v('c_data'), data_levantamento: v('c_datalev') }
+  }, av);
+  const fd = new FormData(); fd.append('levantamento', $('arq').files[0]); fd.append('config', JSON.stringify(cfg));
+  if ($('arqSit').files[0]) fd.append('situacao', $('arqSit').files[0]);
+  $('btnGerar').disabled = true; $('infoGerar').textContent = 'gerando a prancha… (no plano grátis pode levar 1 a 2 minutos)';
+  try {
+    const r = await fetch(API + '/api/gerar', { method: 'POST', body: fd });
+    const j = await r.json();
+    if (!r.ok && !j.job) throw new Error(j.detail || j.erro || 'Erro ' + r.status);
+    if (j.erro) throw new Error(j.erro);
+    mostrar(j);
+  } catch (e) { $('errGerar').textContent = e.message; }
+  $('btnGerar').disabled = false; $('infoGerar').textContent = '';
+};
+
+let job = null;
+function lista(id, arr) { const ul = $(id); ul.innerHTML = ''; (arr && arr.length ? arr : ['—']).forEach(s => { const li = document.createElement('li'); li.textContent = s; ul.appendChild(li); }); }
+function mostrar(j) {
+  job = j.job; $('resultado').style.display = 'block';
+  $('imgPrevia').src = API + j.previa + '?t=' + Date.now();
+  $('resumo').innerHTML = `<b>${j.bloqueada ? '<span style="color:#c40000">Prancha bloqueada</span>' : '<span class="ok">Prancha aprovada nas conferências</span>'}</b><br>Área ${j.area_m2.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m² · Perímetro ${j.perimetro_m.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m · Escala 1:${j.escala}`;
+  lista('lErros', j.erros); lista('lAvisos', j.avisos); lista('lPend', j.pendencias); lista('lConf', j.conferencias);
+  $('resultado').scrollIntoView({ behavior: 'smooth' });
+}
+async function baixar(tipo) {
+  $('errDown').textContent = '';
+  if (!job) return;
+  try {
+    const r = await fetch(`${API}/api/download/${job}/${tipo}`, { headers: { 'x-admin-token': $('token').value } });
+    if (!r.ok) throw new Error(await erroDe(r));
+    const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'Planta_ALTO_GEO.' + tipo; a.click(); URL.revokeObjectURL(a.href);
+  } catch (e) { $('errDown').textContent = e.message; }
+}
+$('btnPdf').onclick = () => baixar('pdf');
+$('btnDxf').onclick = () => baixar('dxf');
 </script>
 </body>
 </html>
