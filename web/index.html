@@ -172,7 +172,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 <footer>ALTO GEO – Gerador de plantas topográficas e memoriais descritivos (fase de testes)</footer>
 
 <script>
-const API = 'https://altogeo-motor.onrender.com';
+const API = location.hostname.endsWith('onrender.com') || location.hostname === '127.0.0.1' ? '' : 'https://altogeo-motor.onrender.com';
 const $ = id => document.getElementById(id);
 const FIN = [['Planialtimétrico', 'Curvas, cotas e via', true], ['Planimétrico cadastral', 'em breve', false], ['Desmembramento', 'em breve', false],
   ['Unificação', 'em breve', false], ['Retificação de área', 'em breve', false], ['Usucapião', 'em breve', false], ['Georreferenciamento rural', 'em breve', false],

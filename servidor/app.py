@@ -26,6 +26,7 @@ import uuid
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -220,3 +221,9 @@ def download(job: str, tipo: str, request: Request):
     p = os.path.join(d, 'saida', f'prancha.{tipo}')
     return FileResponse(p, filename=f'Planta_ALTO_GEO.{tipo}',
                         media_type='application/pdf' if tipo == 'pdf' else 'application/dxf')
+
+
+# tela (mesmo endereço do servidor): https://altogeo-motor.onrender.com/
+_WEB = os.path.join(RAIZ, 'web')
+if os.path.isdir(_WEB):
+    app.mount('/', StaticFiles(directory=_WEB, html=True), name='web')
