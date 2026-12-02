@@ -118,6 +118,29 @@ def saude():
     return {'ok': True, 'servico': 'gerador-plantas-altogeo'}
 
 
+_TESTE = {}
+
+
+@app.get('/api/teste')
+async def teste():
+    """gera a prancha do caso de teste (Florianópolis) no servidor; resultado guardado (roda uma vez por instância)"""
+    if 'r' not in _TESTE:
+        t0 = time.time()
+        pasta = os.path.join(JOBS, 'teste_floripa')
+        shutil.rmtree(pasta, ignore_errors=True)
+        shutil.copytree(os.path.join(RAIZ, 'teste'), pasta)
+        cfg = json.load(open(os.path.join(pasta, 'floripa_motor.json')))
+        cfg.pop('saida', None)
+        try:
+            pr = Prancha(cfg, pasta)
+            _, _, rel = await run_in_threadpool(pr.gerar, os.path.join(pasta, 'saida'), 'prancha')
+            _TESTE['r'] = {'ok': not rel['erros'], 'segundos': round(time.time() - t0, 1), 'area_m2': round(pr.per['area'], 4),
+                           'perimetro_m': round(pr.per['perimetro'], 4), 'erros': rel['erros'], 'conferencias': rel['conferencias']}
+        except Exception as e:                               # noqa: BLE001
+            _TESTE['r'] = {'ok': False, 'erro': str(e)}
+    return _TESTE['r']
+
+
 @app.post('/api/ler')
 async def ler(levantamento: UploadFile = File(...)):
     _limpar_antigos()
