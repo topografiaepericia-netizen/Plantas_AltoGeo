@@ -1021,13 +1021,25 @@ class Prancha:
         F.rect(*KB, lay='PRANCHA_MOLDURA')
         top = KB[3]
         lh = 5.6
-        lw = F.logo(RC0 + 3, top - 3 - lh, lh)
-        slogan = 'SUA CONFIANÇA EM CADA MEDIDA'
-        hs = 1.3 * (lw * 0.98) / tw(slogan, 1.3)                 # slogan quase na largura do logo
-        F.text(RC0 + 3, top - 3 - lh - 2.2, slogan, hs, 'LOGO', rgb=(107, 107, 107))
-        ix = RC0 + 3 + lw + 3
-        for k, s in enumerate(EMPRESA):
-            F.text(ix, top - 2.3 - k * 2.2, _cabe(s, 1.15, RC1 - ix - 1.5), 1.15, bold=(k == 0))
+        rt = c.get('responsavel')                                # planta vendida: dados do profissional comprador, sem ALTO GEO
+        if rt:
+            nome_rt = val(rt, 'nome')
+            linhas_rt = [nome_rt, val(rt, 'titulo'), val(rt, 'registro')] + [x for x in (rt.get('empresa'), rt.get('contato')) if x]
+            F.text(RC0 + 3, top - 2.6, 'RESPONSÁVEL TÉCNICO', 1.25, 'PRANCHA_TITULOS', bold=True)
+            for k, s_ in enumerate(linhas_rt[:5]):
+                s_ = _cabe(s_, 1.2, RC1 - RC0 - 6)
+                F.text(RC0 + 3, top - 5.0 - k * 2.0, s_, 1.2, 'PRANCHA_PENDENCIAS' if AP in s_ else 'PRANCHA_TEXTO',
+                       bold=(k == 0), rgb=RED if AP in s_ else None)
+            rt_assin = (nome_rt, ' – '.join(x for x in (val(rt, 'titulo'), val(rt, 'registro')) if x))
+        else:
+            lw = F.logo(RC0 + 3, top - 3 - lh, lh)
+            slogan = 'SUA CONFIANÇA EM CADA MEDIDA'
+            hs = 1.3 * (lw * 0.98) / tw(slogan, 1.3)                 # slogan quase na largura do logo
+            F.text(RC0 + 3, top - 3 - lh - 2.2, slogan, hs, 'LOGO', rgb=(107, 107, 107))
+            ix = RC0 + 3 + lw + 3
+            for k, s in enumerate(EMPRESA):
+                F.text(ix, top - 2.3 - k * 2.2, _cabe(s, 1.15, RC1 - ix - 1.5), 1.15, bold=(k == 0))
+            rt_assin = RT
         y = top - 15
         F.line((RC0, y), (RC1, y))
         t = c.get('carimbo_titulo', 'LEVANTAMENTO TOPOGRÁFICO PLANIALTIMÉTRICO CADASTRAL')
@@ -1075,8 +1087,9 @@ class Prancha:
         if k_.get('proprietario_doc'):
             F.text((RC0 + mid) / 2, sy - 4.3, k_['proprietario_doc'], 1.1, al='MC')
         F.line((mid + 5, sy), (RC1 - 5, sy))
-        F.text((mid + RC1) / 2, sy - 2.2, RT[0], 1.2, al='MC')
-        F.text((mid + RC1) / 2, sy - 4.3, RT[1], 1.1, al='MC')
+        for k_, (txt_, hh_) in enumerate(((rt_assin[0], 1.2), (rt_assin[1], 1.1))):
+            txt_ = _cabe(txt_, hh_, RC1 - mid - 4)
+            F.text((mid + RC1) / 2, sy - 2.2 - k_ * 2.1, txt_, hh_, al='MC', rgb=RED if AP in txt_ else None)
 
     # ================================================================== conferência final do layout
     def _conferir_layout(self):

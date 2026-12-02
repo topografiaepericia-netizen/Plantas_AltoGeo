@@ -99,6 +99,17 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 
 <h2>5. Dados da planta e do carimbo</h2>
 <div class="card">
+  <b style="font-size:13px">Responsável técnico (sai no carimbo e na assinatura)</b>
+  <div class="linha">
+    <label class="campo">Nome do responsável técnico<input id="r_nome"></label>
+    <label class="campo">Título<input id="r_tit" placeholder="Eng. Agrimensor / Técnico em Agrimensura"></label>
+    <label class="campo">Registro<input id="r_reg" placeholder="CREA/SC 000000 ou CFT/CRT 00000000000"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Empresa (opcional)<input id="r_emp"></label>
+    <label class="campo">Contato (opcional)<input id="r_cont" placeholder="telefone / e-mail"></label>
+  </div>
+  <hr style="border:none;border-top:1px solid var(--lin);margin:10px 0">
   <div class="linha">
     <label class="campo">Proprietário(a)<input id="c_prop"></label>
     <label class="campo">CPF/CNPJ do proprietário<input id="c_propdoc"></label>
@@ -158,12 +169,30 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     <b style="font-size:13px">Pendências</b><ul class="lista" id="lPend"></ul>
     <b style="font-size:13px">Conferências</b><ul class="lista" id="lConf"></ul>
     <hr style="border:none;border-top:1px solid var(--lin);margin:12px 0">
-    <label class="campo">Chave de administrador (fase de testes)<input type="password" id="token" autocomplete="off"></label>
-    <div class="linha" style="margin-top:8px">
-      <button id="btnPdf">Baixar PDF</button>
-      <button id="btnDxf">Baixar DXF</button>
+    <div id="pagBox">
+      <b style="font-size:14px">Pagamento por Pix – <span id="preco">R$ 67,00</span></b>
+      <p style="font-size:12px;color:#666;margin:4px 0">A prévia acima tem marca d'água. Depois que o Pix cair, o PDF e o DXF sem marca são liberados aqui na hora.</p>
+      <div class="linha">
+        <label class="campo">Nome completo ou razão social<input id="p_nome" autocomplete="name"></label>
+        <label class="campo">CPF ou CNPJ<input id="p_doc" inputmode="numeric"></label>
+        <label class="campo">E-mail (recibo)<input id="p_email" type="email" autocomplete="email"></label>
+      </div>
+      <button id="btnPagar" style="margin-top:8px">Gerar Pix</button>
+      <div id="pixBox" style="display:none;margin-top:10px;text-align:center">
+        <img id="pixImg" alt="QR Code Pix" style="width:220px;height:220px">
+        <div style="font-size:12px;margin:6px 0">Pix copia e cola:</div>
+        <textarea id="pixTxt" readonly style="width:100%;height:60px;font-size:11px"></textarea>
+        <button id="btnCopiar" type="button">Copiar código</button>
+        <p id="pixStatus" style="font-size:13px;color:#555">Aguardando o pagamento…</p>
+      </div>
     </div>
-    <p style="font-size:12px;color:#777">Na versão de venda, o download é liberado pelo Pix.</p>
+    <div class="linha" style="margin-top:8px">
+      <button id="btnPdf" disabled>Baixar PDF</button>
+      <button id="btnDxf" disabled>Baixar DXF</button>
+    </div>
+    <details style="margin-top:8px"><summary style="font-size:12px;color:#777">Administrador</summary>
+      <label class="campo">Chave de administrador<input type="password" id="token" autocomplete="off"></label>
+    </details>
     <div class="err" id="errDown"></div>
   </div>
 </div>
@@ -267,6 +296,8 @@ $('btnGerar').onclick = async () => {
     carimbo: { proprietario: v('c_prop'), proprietario_doc: v('c_propdoc') || '', endereco: v('c_end'), municipio: v('c_mun'), matricula: v('c_mat'), cns: v('c_cns'),
       inscricao: v('c_insc'), art: v('c_art'), data: v('c_data'), data_levantamento: v('c_datalev') }
   }, av);
+  if (v('r_nome')) cfg.responsavel = { nome: v('r_nome'), titulo: v('r_tit') || '[A PREENCHER]', registro: v('r_reg') || '[A PREENCHER]',
+    empresa: v('r_emp'), contato: v('r_cont') };
   const fd = new FormData(); fd.append('levantamento', $('arq').files[0]); fd.append('config', JSON.stringify(cfg));
   if ($('arqSit').files[0]) fd.append('situacao', $('arqSit').files[0]);
   $('btnGerar').disabled = true; $('infoGerar').textContent = 'gerando a prancha… (no plano grátis pode levar 1 a 2 minutos)';
@@ -287,6 +318,10 @@ function mostrar(j) {
   $('imgPrevia').src = API + j.previa + '?t=' + Date.now();
   $('resumo').innerHTML = `<b>${j.bloqueada ? '<span style="color:#c40000">Prancha bloqueada</span>' : '<span class="ok">Prancha aprovada nas conferências</span>'}</b><br>Área ${j.area_m2.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m² · Perímetro ${j.perimetro_m.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m · Escala 1:${j.escala}`;
   lista('lErros', j.erros); lista('lAvisos', j.avisos); lista('lPend', j.pendencias); lista('lConf', j.conferencias);
+  pararPolling(); liberar(false); $('pixBox').style.display = 'none';
+  const faltando = (j.pendencias || []).some(p => p.includes('[A PREENCHER]'));
+  $('btnPagar').disabled = j.bloqueada || faltando;
+  $('btnPagar').title = j.bloqueada ? 'Corrija os erros que bloqueiam' : faltando ? 'Preencha os campos [A PREENCHER]' : '';
   $('resultado').scrollIntoView({ behavior: 'smooth' });
 }
 async function baixar(tipo) {
@@ -298,6 +333,29 @@ async function baixar(tipo) {
     const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'Planta_ALTO_GEO.' + tipo; a.click(); URL.revokeObjectURL(a.href);
   } catch (e) { $('errDown').textContent = e.message; }
 }
+function liberar(ok) { $('btnPdf').disabled = !ok; $('btnDxf').disabled = !ok; if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; } }
+let timer = null;
+function pararPolling() { if (timer) clearInterval(timer); timer = null; }
+async function consultar() {
+  try { const r = await fetch(`${API}/api/pagamento/${job}`); const j = await r.json(); if (j.pago) { pararPolling(); liberar(true); } } catch (e) { }
+}
+$('btnPagar').onclick = async () => {
+  $('errDown').textContent = '';
+  const fd = new FormData(); fd.append('nome', $('p_nome').value); fd.append('cpf_cnpj', $('p_doc').value); fd.append('email', $('p_email').value);
+  $('btnPagar').disabled = true;
+  try {
+    const r = await fetch(`${API}/api/pagar/${job}`, { method: 'POST', body: fd });
+    if (!r.ok) throw new Error(await erroDe(r));
+    const j = await r.json();
+    if (j.pago) { liberar(true); return; }
+    $('pixImg').src = 'data:image/png;base64,' + j.qr_base64; $('pixTxt').value = j.copia_cola;
+    $('preco').textContent = j.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    $('pixBox').style.display = 'block'; pararPolling(); timer = setInterval(consultar, 5000);
+  } catch (e) { $('errDown').textContent = e.message; $('btnPagar').disabled = false; }
+};
+$('btnCopiar').onclick = () => { $('pixTxt').select(); navigator.clipboard && navigator.clipboard.writeText($('pixTxt').value); };
+$('token').oninput = () => { const t = !!$('token').value; $('btnPdf').disabled = !t; $('btnDxf').disabled = !t; };
+fetch(API + '/api/preco').then(r => r.json()).then(j => { $('preco').textContent = j.preco.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); if (!j.pix_ativo) $('btnPagar').title = 'Pix ainda não configurado no servidor'; }).catch(() => { });
 $('btnPdf').onclick = () => baixar('pdf');
 $('btnDxf').onclick = () => baixar('dxf');
 </script>

@@ -1,0 +1,141 @@
+"""Serviços externos do gerador: armazenamento (Supabase Storage) e pagamento Pix (Asaas).
+
+Variáveis de ambiente (configuradas no Render, nunca no código):
+  SUPABASE_URL           https://xxxx.supabase.co
+  SUPABASE_SERVICE_KEY   chave "service_role" do projeto (secreta)
+  ASAAS_API_KEY          chave da API do Asaas (secreta)
+  ASAAS_AMBIENTE         "sandbox" (testes) ou "producao"
+  ASAAS_WEBHOOK_TOKEN    texto secreto que o Asaas envia no aviso de pagamento
+  PRECO                  valor da prancha + memorial (padrão 67.00)
+"""
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+
+BUCKET = 'trabalhos'
+
+
+def _req(metodo, url, headers=None, dados=None, bruto=None, timeout=30):
+    corpo = bruto if bruto is not None else (json.dumps(dados).encode() if dados is not None else None)
+    h = dict(headers or {})
+    if dados is not None:
+        h.setdefault('Content-Type', 'application/json')
+    r = urllib.request.Request(url, data=corpo, method=metodo, headers=h)
+    try:
+        with urllib.request.urlopen(r, timeout=timeout) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+# ------------------------------------------------------------------ Supabase Storage
+def armazem_ativo():
+    return bool(os.environ.get('SUPABASE_URL') and os.environ.get('SUPABASE_SERVICE_KEY'))
+
+
+def _sb():
+    url = os.environ['SUPABASE_URL'].rstrip('/')
+    key = os.environ['SUPABASE_SERVICE_KEY']
+    return url, {'Authorization': f'Bearer {key}', 'apikey': key}
+
+
+def armazem_preparar():
+    """cria o bucket privado 'trabalhos' se ainda não existir"""
+    if not armazem_ativo():
+        return
+    url, h = _sb()
+    _req('POST', f'{url}/storage/v1/bucket', h, {'id': BUCKET, 'name': BUCKET, 'public': False})
+
+
+def guardar(caminho_local, chave, tipo='application/octet-stream'):
+    if not armazem_ativo():
+        return False
+    url, h = _sb()
+    h = dict(h, **{'Content-Type': tipo, 'x-upsert': 'true'})
+    with open(caminho_local, 'rb') as f:
+        st, _ = _req('POST', f'{url}/storage/v1/object/{BUCKET}/{urllib.parse.quote(chave)}', h, bruto=f.read(), timeout=120)
+    return st in (200, 201)
+
+
+def guardar_bytes(conteudo: bytes, chave, tipo='application/json'):
+    if not armazem_ativo():
+        return False
+    url, h = _sb()
+    h = dict(h, **{'Content-Type': tipo, 'x-upsert': 'true'})
+    st, _ = _req('POST', f'{url}/storage/v1/object/{BUCKET}/{urllib.parse.quote(chave)}', h, bruto=conteudo)
+    return st in (200, 201)
+
+
+def buscar(chave):
+    """devolve os bytes do objeto ou None"""
+    if not armazem_ativo():
+        return None
+    url, h = _sb()
+    st, corpo = _req('GET', f'{url}/storage/v1/object/{BUCKET}/{urllib.parse.quote(chave)}', h, timeout=120)
+    return corpo if st == 200 else None
+
+
+# ------------------------------------------------------------------ Asaas (Pix)
+def asaas_ativo():
+    return bool(os.environ.get('ASAAS_API_KEY'))
+
+
+def _asaas():
+    base = 'https://api.asaas.com/v3' if os.environ.get('ASAAS_AMBIENTE', 'sandbox') == 'producao' else 'https://api-sandbox.asaas.com/v3'
+    return base, {'access_token': os.environ['ASAAS_API_KEY'], 'accept': 'application/json',
+                  'User-Agent': 'gerador-plantas-altogeo'}
+
+
+def preco():
+    return float(os.environ.get('PRECO', '67.00'))
+
+
+def _erro(corpo):
+    try:
+        j = json.loads(corpo)
+        return '; '.join(e.get('description', '') for e in j.get('errors', [])) or str(j)
+    except Exception:                                        # noqa: BLE001
+        return corpo[:300].decode(errors='replace')
+
+
+def criar_cobranca_pix(job, nome, cpf_cnpj, email, vencimento_iso):
+    """cria (ou reaproveita) o cliente, cria a cobrança Pix e devolve id, QR Code (base64) e copia e cola"""
+    base, h = _asaas()
+    doc = ''.join(ch for ch in cpf_cnpj if ch.isdigit())
+    st, corpo = _req('GET', f'{base}/customers?cpfCnpj={doc}', h)
+    cliente = None
+    if st == 200:
+        dados = json.loads(corpo).get('data', [])
+        cliente = dados[0]['id'] if dados else None
+    if not cliente:
+        st, corpo = _req('POST', f'{base}/customers', h, {'name': nome, 'cpfCnpj': doc, 'email': email or None,
+                                                          'notificationDisabled': True})
+        if st not in (200, 201):
+            raise RuntimeError('Asaas (cliente): ' + _erro(corpo))
+        cliente = json.loads(corpo)['id']
+    st, corpo = _req('POST', f'{base}/payments', h, {
+        'customer': cliente, 'billingType': 'PIX', 'value': preco(), 'dueDate': vencimento_iso,
+        'description': 'Gerador de Plantas ALTO GEO – prancha + memorial', 'externalReference': job})
+    if st not in (200, 201):
+        raise RuntimeError('Asaas (cobrança): ' + _erro(corpo))
+    pag = json.loads(corpo)
+    st, corpo = _req('GET', f"{base}/payments/{pag['id']}/pixQrCode", h)
+    if st != 200:
+        raise RuntimeError('Asaas (QR Code): ' + _erro(corpo))
+    qr = json.loads(corpo)
+    return {'id': pag['id'], 'valor': pag['value'], 'qr_base64': qr.get('encodedImage'), 'copia_cola': qr.get('payload'),
+            'expira': qr.get('expirationDate')}
+
+
+def status_cobranca(pagamento_id):
+    base, h = _asaas()
+    st, corpo = _req('GET', f'{base}/payments/{urllib.parse.quote(pagamento_id)}', h)
+    if st != 200:
+        return None, None
+    j = json.loads(corpo)
+    return j.get('status'), j.get('externalReference')
+
+
+PAGO = {'RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'}

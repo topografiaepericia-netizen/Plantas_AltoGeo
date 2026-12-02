@@ -8,9 +8,14 @@ Rotas:
   GET  /api/conferencias/{job}        – relatório das conferências
   GET  /api/download/{job}/{tipo}     – PDF/DXF (fase 1: só com a chave ADMIN_TOKEN; fase 2: após o Pix)
 
+  POST /api/pagar/{job}               – cria a cobrança Pix (Asaas) e devolve o QR Code
+  GET  /api/pagamento/{job}           – situação do pagamento (a tela consulta até cair)
+  POST /api/asaas/webhook             – aviso automático de pagamento do Asaas
+
 Variáveis de ambiente:
   ADMIN_TOKEN      chave do administrador para baixar sem pagamento (testes)
-  ALLOWED_ORIGINS  origens liberadas no navegador (ex.: https://altogeo-plantas.netlify.app)
+  ALLOWED_ORIGINS  origens liberadas no navegador
+  (pagamento e armazenamento: ver servidor/externos.py)
 """
 import json
 import os
@@ -33,6 +38,9 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 import leitor                                    # noqa: E402
 from motor.planialt import Prancha               # noqa: E402
+from servidor import externos as ext            # noqa: E402
+import datetime                                  # noqa: E402
+import threading                                 # noqa: E402
 
 JOBS = os.environ.get('JOBS_DIR', os.path.join(tempfile.gettempdir(), 'altogeo_jobs'))
 os.makedirs(JOBS, exist_ok=True)
@@ -74,13 +82,42 @@ async def _salvar(arq: UploadFile, pasta: str, nome_base: str, permitidas: set) 
     return destino
 
 
+ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'saida/prancha.dxf': 'application/dxf',
+        'saida/prancha_conferencias.json': 'application/json', 'config.json': 'application/json'}
+
+
 def _job_dir(job: str) -> str:
+    """pasta local do trabalho; se o servidor reiniciou (plano grátis apaga o disco), restaura do armazenamento"""
     if not RE_JOB.match(job):
         raise HTTPException(404, 'Trabalho não encontrado.')
     d = os.path.join(JOBS, job)
+    if not os.path.isdir(d) and ext.armazem_ativo():
+        rel = ext.buscar(f'{job}/saida/prancha_conferencias.json')
+        if rel is not None:
+            for nome in list(ARQS) + ['pagamento.json', 'PAGO']:
+                dados = ext.buscar(f'{job}/{nome}')
+                if dados is not None:
+                    os.makedirs(os.path.dirname(os.path.join(d, nome)), exist_ok=True)
+                    open(os.path.join(d, nome), 'wb').write(dados)
     if not os.path.isdir(d):
         raise HTTPException(404, 'Trabalho não encontrado ou expirado.')
     return d
+
+
+def _guardar_job(job: str):
+    d = os.path.join(JOBS, job)
+    for nome, tipo in ARQS.items():
+        p = os.path.join(d, nome)
+        if os.path.exists(p):
+            ext.guardar(p, f'{job}/{nome}', tipo)
+
+
+def _marcar_pago(job: str, origem: str):
+    d = os.path.join(JOBS, job)
+    marca = json.dumps({'pago_em': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'origem': origem}).encode()
+    if os.path.isdir(d):
+        open(os.path.join(d, 'PAGO'), 'wb').write(marca)
+    ext.guardar_bytes(marca, f'{job}/PAGO')
 
 
 def _previa(pdf: str, destino: str):
@@ -110,7 +147,7 @@ def _autorizado(request: Request, job_dir: str) -> bool:
     enviado = request.headers.get('x-admin-token') or request.query_params.get('token', '')
     if token and enviado and secrets.compare_digest(token, enviado):
         return True
-    return os.path.exists(os.path.join(job_dir, 'PAGO'))      # fase 2: gravado pelo aviso do Pix
+    return os.path.exists(os.path.join(job_dir, 'PAGO'))      # gravado pelo aviso do Pix (ou pela consulta ao Asaas)
 
 
 # ------------------------------------------------------------------ rotas
@@ -186,6 +223,7 @@ async def gerar(levantamento: UploadFile = File(...), config: str = Form(...), s
         await run_in_threadpool(_previa, pdf, os.path.join(pasta, 'previa.jpg'))
     except Exception as e:                                   # noqa: BLE001
         return JSONResponse({'job': job, 'ok': False, 'erro': f'Falha ao gerar a prancha: {e}'}, status_code=422)
+    threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
     bloqueada = bool(rel['erros'])
     return {'job': job, 'ok': not bloqueada, 'bloqueada': bloqueada, 'previa': f'/api/previa/{job}.jpg',
             'area_m2': round(pr.per['area'], 4), 'perimetro_m': round(pr.per['perimetro'], 4), 'escala': pr.esc,
@@ -221,6 +259,81 @@ def download(job: str, tipo: str, request: Request):
     p = os.path.join(d, 'saida', f'prancha.{tipo}')
     return FileResponse(p, filename=f'Planta_ALTO_GEO.{tipo}',
                         media_type='application/pdf' if tipo == 'pdf' else 'application/dxf')
+
+
+
+# ------------------------------------------------------------------ pagamento Pix (Asaas)
+@app.on_event('startup')
+def _preparar():
+    try:
+        ext.armazem_preparar()
+    except Exception:                                        # noqa: BLE001
+        pass
+
+
+@app.get('/api/preco')
+def preco():
+    return {'preco': ext.preco(), 'pix_ativo': ext.asaas_ativo()}
+
+
+@app.post('/api/pagar/{job}')
+async def pagar(job: str, nome: str = Form(...), cpf_cnpj: str = Form(...), email: str = Form('')):
+    d = _job_dir(job)
+    if not ext.asaas_ativo():
+        raise HTTPException(503, 'Pagamento por Pix ainda não configurado.')
+    rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
+    if rel['erros']:
+        raise HTTPException(409, 'A prancha tem erros bloqueantes. Corrija antes de pagar.')
+    if any('[A PREENCHER]' in p for p in rel.get('pendencias', [])):
+        raise HTTPException(409, 'A prancha ainda tem campos [A PREENCHER]. Preencha todos os dados antes de pagar.')
+    doc = ''.join(ch for ch in cpf_cnpj if ch.isdigit())
+    if len(doc) not in (11, 14) or len(nome.strip()) < 3:
+        raise HTTPException(400, 'Informe nome e CPF (11 dígitos) ou CNPJ (14 dígitos) válidos.')
+    if os.path.exists(os.path.join(d, 'PAGO')):
+        return {'pago': True}
+    vence = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+    try:
+        cob = await run_in_threadpool(ext.criar_cobranca_pix, job, nome.strip(), doc, email.strip(), vence)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    info = json.dumps({'pagamento_id': cob['id'], 'valor': cob['valor']}).encode()
+    open(os.path.join(d, 'pagamento.json'), 'wb').write(info)
+    ext.guardar_bytes(info, f'{job}/pagamento.json')
+    return {'pago': False, **cob}
+
+
+@app.get('/api/pagamento/{job}')
+async def pagamento(job: str):
+    d = _job_dir(job)
+    if os.path.exists(os.path.join(d, 'PAGO')):
+        return {'pago': True}
+    p = os.path.join(d, 'pagamento.json')
+    if not os.path.exists(p):
+        return {'pago': False, 'cobranca': False}
+    pid = json.load(open(p))['pagamento_id']
+    if ext.asaas_ativo():
+        status, ref = await run_in_threadpool(ext.status_cobranca, pid)
+        if status in ext.PAGO and ref == job:
+            _marcar_pago(job, 'consulta')
+            return {'pago': True}
+        return {'pago': False, 'cobranca': True, 'status': status}
+    return {'pago': False, 'cobranca': True}
+
+
+@app.post('/api/asaas/webhook')
+async def asaas_webhook(request: Request):
+    token = os.environ.get('ASAAS_WEBHOOK_TOKEN', '')
+    if not token or not secrets.compare_digest(token, request.headers.get('asaas-access-token', '')):
+        raise HTTPException(401, 'Token inválido.')
+    try:
+        ev = await request.json()
+    except Exception:                                        # noqa: BLE001
+        return {'ok': True}
+    pag = ev.get('payment') or {}
+    job = pag.get('externalReference') or ''
+    if ev.get('event') in ('PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED') and RE_JOB.match(job):
+        _marcar_pago(job, 'webhook')
+    return {'ok': True}
 
 
 # tela (mesmo endereço do servidor): https://altogeo-motor.onrender.com/
