@@ -147,7 +147,8 @@ def diagnostico():
     """confere as ligações externas sem expor nenhuma chave"""
     d = {'asaas_configurado': asaas_ativo(), 'asaas_ambiente': os.environ.get('ASAAS_AMBIENTE', 'sandbox'),
          'webhook_token_configurado': bool(os.environ.get('ASAAS_WEBHOOK_TOKEN')),
-         'armazenamento_configurado': armazem_ativo(), 'preco': preco()}
+         'armazenamento_configurado': armazem_ativo(), 'preco': preco(),
+         'aviso_venda_configurado': bool(os.environ.get('NTFY_TOPIC'))}
     if asaas_ativo():
         chave = os.environ['ASAAS_API_KEY'].strip()
         d['chave_formato_asaas'] = chave.startswith('$aact_')
@@ -168,3 +169,18 @@ def diagnostico():
             d['armazenamento_ok'] = False
             d['armazenamento_erro'] = type(e).__name__
     return d
+
+
+# ------------------------------------------------------------------ aviso de venda (push pelo app ntfy)
+def avisar_venda(titulo, texto):
+    """manda push para o celular do dono (app ntfy, canal em NTFY_TOPIC); nunca derruba o fluxo"""
+    canal = os.environ.get('NTFY_TOPIC', '').strip()
+    if not canal:
+        return False
+    try:
+        st, _ = _req('POST', f'https://ntfy.sh/{urllib.parse.quote(canal)}',
+                     {'Title': titulo.encode('utf-8').decode('latin-1', 'ignore'), 'Tags': 'moneybag', 'Priority': 'high'},
+                     bruto=texto.encode('utf-8'), timeout=10)
+        return st == 200
+    except Exception:                                # noqa: BLE001
+        return False

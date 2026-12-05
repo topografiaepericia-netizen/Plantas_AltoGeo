@@ -114,10 +114,22 @@ def _guardar_job(job: str):
 
 def _marcar_pago(job: str, origem: str):
     d = os.path.join(JOBS, job)
+    ja_pago = os.path.exists(os.path.join(d, 'PAGO')) or (ext.armazem_ativo() and ext.buscar(f'{job}/PAGO') is not None)
     marca = json.dumps({'pago_em': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'origem': origem}).encode()
     if os.path.isdir(d):
         open(os.path.join(d, 'PAGO'), 'wb').write(marca)
     ext.guardar_bytes(marca, f'{job}/PAGO')
+    if not ja_pago:                                          # avisa uma vez só por venda
+        info = {}
+        try:
+            info = json.load(open(os.path.join(d, 'pagamento.json')))
+        except Exception:                                    # noqa: BLE001
+            pass
+        valor = info.get('valor')
+        quem = info.get('nome', '')
+        threading.Thread(target=ext.avisar_venda, daemon=True, args=(
+            'Venda no Gerador de Plantas',
+            f"Pix recebido{f' de R$ {valor:.2f}'.replace('.', ',') if valor else ''}{f' – {quem}' if quem else ''}. Trabalho {job[:8]}.")).start()
 
 
 def _previa(pdf: str, destino: str):
@@ -317,7 +329,7 @@ async def pagar(job: str, nome: str = Form(...), cpf_cnpj: str = Form(...), emai
         cob = await run_in_threadpool(ext.criar_cobranca_pix, job, nome.strip(), doc, email.strip(), vence)
     except RuntimeError as e:
         raise HTTPException(502, str(e))
-    info = json.dumps({'pagamento_id': cob['id'], 'valor': cob['valor']}).encode()
+    info = json.dumps({'pagamento_id': cob['id'], 'valor': cob['valor'], 'nome': nome.strip()[:60]}).encode()
     open(os.path.join(d, 'pagamento.json'), 'wb').write(info)
     ext.guardar_bytes(info, f'{job}/pagamento.json')
     return {'pago': False, **cob}
