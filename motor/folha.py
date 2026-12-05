@@ -108,6 +108,8 @@ class Folha:
 
     def text(self, x, y, s, h, lay='PRANCHA_TEXTO', rot=0.0, al='ML', bold=False, rgb=None, mask=False, ocupa=True, pad=0.3):
         """al: ML/MC/MR (meio), BL/BC/BR (base), TL/TC/TR (topo)"""
+        if s is None or not str(s).strip():          # texto vazio não vira primitiva (nada a desenhar nem a conferir)
+            return None
         self.prims.append(dict(t='tx', x=x, y=y, s=s, h=h, lay=lay, rot=rot, al=al, bold=bold, rgb=rgb, mask=mask))
         g = self.caixa(x, y, s, h, rot, al, bold, pad)
         if ocupa:
