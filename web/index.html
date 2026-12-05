@@ -164,6 +164,12 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 
 <div id="resultado" style="display:none">
 <h2>Resultado</h2>
+  <div id="pagoBox" style="display:none;position:sticky;top:0;z-index:5;margin:0 0 12px;box-shadow:0 2px 8px rgba(0,0,0,.15);padding:14px;border-radius:8px;background:#e6f4ea;border:2px solid #1e7e34;text-align:center">
+    <div style="font-size:18px;font-weight:bold;color:#1e7e34">✔ Pagamento confirmado – downloads liberados</div>
+    <div style="font-size:13px;margin:4px 0 10px">Seus arquivos estão liberados. Clique para baixar:</div>
+    <button id="btnPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Baixar PDF</button>
+    <button id="btnDxf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Baixar DXF</button>
+  </div>
 <div class="res">
   <div><img id="imgPrevia" alt="Prévia da prancha"></div>
   <div class="card">
@@ -189,12 +195,6 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
         <button id="btnCopiar" type="button">Copiar código</button>
         <p id="pixStatus" style="font-size:13px;color:#555">Aguardando o pagamento…</p>
       </div>
-    </div>
-    <div id="pagoBox" style="display:none;margin:10px 0;padding:14px;border-radius:8px;background:#e6f4ea;border:2px solid #1e7e34;text-align:center">
-      <div style="font-size:18px;font-weight:bold;color:#1e7e34">✔ Pagamento confirmado</div>
-      <div style="font-size:13px;margin:4px 0 10px">Seus arquivos estão liberados. Clique para baixar:</div>
-      <button id="btnPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Baixar PDF</button>
-      <button id="btnDxf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Baixar DXF</button>
     </div>
     <div class="linha" style="margin-top:8px">
       <button id="btnPdf" disabled>Baixar PDF</button>
@@ -345,7 +345,7 @@ async function baixar(tipo) {
 }
 function liberar(ok) { $('btnPdf').disabled = !ok; $('btnDxf').disabled = !ok; $('pagoBox').style.display = ok ? 'block' : 'none';
   if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; $('pixBox').style.display = 'none';
-    $('pagoBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
     try { document.title = '✔ Pagamento confirmado – ALTO GEO'; } catch (e) { } } }
 let timer = null;
 function pararPolling() { if (timer) clearInterval(timer); timer = null; }

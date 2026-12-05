@@ -37,8 +37,10 @@ def armazem_ativo():
 
 def _sb():
     url = os.environ['SUPABASE_URL'].rstrip('/')
-    key = os.environ['SUPABASE_SERVICE_KEY']
-    return url, {'Authorization': f'Bearer {key}', 'apikey': key}
+    key = os.environ['SUPABASE_SERVICE_KEY'].strip()
+    if key.startswith('sb_'):                        # chave nova (sb_secret_...): não é JWT, vai só no cabeçalho apikey
+        return url, {'apikey': key}
+    return url, {'Authorization': f'Bearer {key}', 'apikey': key}   # chave antiga service_role (JWT)
 
 
 def armazem_preparar():
