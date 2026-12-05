@@ -216,6 +216,22 @@ async def gerar(levantamento: UploadFile = File(...), config: str = Form(...), s
     if situacao is not None and situacao.filename:
         cfg['situacao_img'] = os.path.basename(await _salvar(situacao, pasta, 'situacao', EXT_IMG))
     cfg.pop('saida', None)
+    return await _gerar_job(job, pasta, cfg)
+
+
+@app.post('/api/exemplo')
+async def exemplo():
+    """gera a prancha de exemplo (Florianópolis) como um trabalho normal – demonstração e teste do Pix"""
+    _limpar_antigos()
+    job = uuid.uuid4().hex
+    pasta = os.path.join(JOBS, job)
+    shutil.copytree(os.path.join(RAIZ, 'teste'), pasta, ignore=shutil.ignore_patterns('saida'))
+    cfg = json.load(open(os.path.join(pasta, 'floripa_motor.json')))
+    cfg.pop('saida', None)
+    return await _gerar_job(job, pasta, cfg)
+
+
+async def _gerar_job(job, pasta, cfg):
     json.dump(cfg, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
     try:
         pr = Prancha(cfg, pasta)

@@ -69,6 +69,10 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 <div class="grade" id="finalidades"></div>
 <div class="linha" style="margin-top:10px" id="formatos"></div>
 
+<div class="card" style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <span style="font-size:13px">Quer ver como fica antes? Gere a prancha de exemplo (Florianópolis) com um clique.</span>
+  <button id="btnExemplo" type="button">Gerar exemplo</button><span id="infoExemplo" style="font-size:12px;color:#777"></span>
+</div>
 <h2>2. Levantamento de campo</h2>
 <div class="card">
   <div class="linha">
@@ -356,6 +360,12 @@ $('btnPagar').onclick = async () => {
 $('btnCopiar').onclick = () => { $('pixTxt').select(); navigator.clipboard && navigator.clipboard.writeText($('pixTxt').value); };
 $('token').oninput = () => { const t = !!$('token').value; $('btnPdf').disabled = !t; $('btnDxf').disabled = !t; };
 fetch(API + '/api/preco').then(r => r.json()).then(j => { $('preco').textContent = j.preco.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); if (!j.pix_ativo) $('btnPagar').title = 'Pix ainda não configurado no servidor'; }).catch(() => { });
+$('btnExemplo').onclick = async () => {
+  $('btnExemplo').disabled = true; $('infoExemplo').textContent = 'gerando… (no plano grátis pode levar 1 a 2 minutos)';
+  try { const r = await fetch(API + '/api/exemplo', { method: 'POST' }); const j = await r.json(); if (!r.ok || j.erro) throw new Error(j.erro || j.detail || 'Erro ' + r.status); mostrar(j); $('infoExemplo').textContent = ''; }
+  catch (e) { $('infoExemplo').textContent = e.message; }
+  $('btnExemplo').disabled = false;
+};
 $('btnPdf').onclick = () => baixar('pdf');
 $('btnDxf').onclick = () => baixar('dxf');
 </script>
