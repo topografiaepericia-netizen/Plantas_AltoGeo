@@ -271,6 +271,11 @@ def _preparar():
         pass
 
 
+@app.get('/api/diagnostico')
+async def diagnostico():
+    return await run_in_threadpool(ext.diagnostico)
+
+
 @app.get('/api/preco')
 def preco():
     return {'preco': ext.preco(), 'pix_ativo': ext.asaas_ativo()}

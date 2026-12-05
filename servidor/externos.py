@@ -84,7 +84,7 @@ def asaas_ativo():
 
 def _asaas():
     base = 'https://api.asaas.com/v3' if os.environ.get('ASAAS_AMBIENTE', 'sandbox') == 'producao' else 'https://api-sandbox.asaas.com/v3'
-    return base, {'access_token': os.environ['ASAAS_API_KEY'], 'accept': 'application/json',
+    return base, {'access_token': os.environ['ASAAS_API_KEY'].strip(), 'accept': 'application/json',
                   'User-Agent': 'gerador-plantas-altogeo'}
 
 
@@ -139,3 +139,30 @@ def status_cobranca(pagamento_id):
 
 
 PAGO = {'RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'}
+
+
+def diagnostico():
+    """confere as ligações externas sem expor nenhuma chave"""
+    d = {'asaas_configurado': asaas_ativo(), 'asaas_ambiente': os.environ.get('ASAAS_AMBIENTE', 'sandbox'),
+         'webhook_token_configurado': bool(os.environ.get('ASAAS_WEBHOOK_TOKEN')),
+         'armazenamento_configurado': armazem_ativo(), 'preco': preco()}
+    if asaas_ativo():
+        chave = os.environ['ASAAS_API_KEY'].strip()
+        d['chave_formato_asaas'] = chave.startswith('$aact_')
+        try:
+            base, h = _asaas()
+            st, _ = _req('GET', f'{base}/customers?limit=1', h, timeout=20)
+            d['asaas_resposta_http'] = st
+            d['asaas_ok'] = st == 200
+        except Exception as e:                       # noqa: BLE001
+            d['asaas_ok'] = False
+            d['asaas_erro'] = type(e).__name__
+    if armazem_ativo():
+        try:
+            url, h = _sb()
+            st, _ = _req('GET', f'{url}/storage/v1/bucket/{BUCKET}', h, timeout=20)
+            d['armazenamento_ok'] = st == 200
+        except Exception as e:                       # noqa: BLE001
+            d['armazenamento_ok'] = False
+            d['armazenamento_erro'] = type(e).__name__
+    return d
