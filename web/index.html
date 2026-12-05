@@ -190,6 +190,12 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
         <p id="pixStatus" style="font-size:13px;color:#555">Aguardando o pagamento…</p>
       </div>
     </div>
+    <div id="pagoBox" style="display:none;margin:10px 0;padding:14px;border-radius:8px;background:#e6f4ea;border:2px solid #1e7e34;text-align:center">
+      <div style="font-size:18px;font-weight:bold;color:#1e7e34">✔ Pagamento confirmado</div>
+      <div style="font-size:13px;margin:4px 0 10px">Seus arquivos estão liberados. Clique para baixar:</div>
+      <button id="btnPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Baixar PDF</button>
+      <button id="btnDxf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Baixar DXF</button>
+    </div>
     <div class="linha" style="margin-top:8px">
       <button id="btnPdf" disabled>Baixar PDF</button>
       <button id="btnDxf" disabled>Baixar DXF</button>
@@ -337,7 +343,10 @@ async function baixar(tipo) {
     const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'Planta_ALTO_GEO.' + tipo; a.click(); URL.revokeObjectURL(a.href);
   } catch (e) { $('errDown').textContent = e.message; }
 }
-function liberar(ok) { $('btnPdf').disabled = !ok; $('btnDxf').disabled = !ok; if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; } }
+function liberar(ok) { $('btnPdf').disabled = !ok; $('btnDxf').disabled = !ok; $('pagoBox').style.display = ok ? 'block' : 'none';
+  if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; $('pixBox').style.display = 'none';
+    $('pagoBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    try { document.title = '✔ Pagamento confirmado – ALTO GEO'; } catch (e) { } } }
 let timer = null;
 function pararPolling() { if (timer) clearInterval(timer); timer = null; }
 async function consultar() {
@@ -367,6 +376,8 @@ $('btnExemplo').onclick = async () => {
   $('btnExemplo').disabled = false;
 };
 $('btnPdf').onclick = () => baixar('pdf');
+$('btnPdf2').onclick = () => baixar('pdf');
+$('btnDxf2').onclick = () => baixar('dxf');
 $('btnDxf').onclick = () => baixar('dxf');
 </script>
 </body>
