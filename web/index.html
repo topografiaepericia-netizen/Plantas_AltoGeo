@@ -241,10 +241,23 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     </div>
   </div>
 <div id="chatBox" class="card" style="margin-bottom:12px">
-  <b style="font-size:14px">Chat técnico – peça ajustes ou análises da prancha</b>
+  <b style="font-size:14px">Chat técnico – peça ajustes ou análises da prancha</b> <span style="font-size:12px;color:#777">(10 mensagens grátis por trabalho)</span>
   <div id="chatLog" style="max-height:260px;overflow:auto;font-size:13px;margin:8px 0;padding:8px;background:#f7f9fb;border-radius:6px"><div style="color:#777">Ex.: "o confrontante do lado V02–V03 é Maria Souza, CPF 000.000.000-00", "muda a escala para 1:200", "analisa os avisos de cota", "exclui o ponto V68 do MDT".</div></div>
   <div class="linha"><textarea id="chatIn" rows="2" style="flex:1" placeholder="Escreva o comando…"></textarea><button id="chatEnviar">Enviar</button></div>
-  <span id="chatInfo" style="font-size:12px;color:#777"></span>
+  <span id="chatInfo" style="font-size:12px;color:#777"></span> <span id="chatCont" style="font-size:12px;color:#3E5A75;float:right"></span>
+  <div id="recBox" style="display:none;margin-top:10px;padding:10px;border:1px solid #e0c060;background:#fffbea;border-radius:6px">
+    <b style="font-size:13px" id="recTit">Recarga do chat</b>
+    <div class="linha" style="margin-top:6px">
+      <label class="campo">Nome<input id="r_pnome"></label><label class="campo">CPF ou CNPJ<input id="r_pdoc" inputmode="numeric"></label>
+      <label class="campo">E-mail<input id="r_pemail" type="email"></label>
+    </div>
+    <button id="recPagar" style="margin-top:6px">Gerar Pix da recarga</button>
+    <div id="recPix" style="display:none;text-align:center;margin-top:8px">
+      <img id="recImg" style="width:180px;height:180px" alt="QR Code Pix"><br>
+      <textarea id="recTxt" readonly style="width:100%;height:50px;font-size:11px"></textarea>
+      <div id="recStatus" style="font-size:12px;color:#555">Aguardando o pagamento…</div>
+    </div>
+  </div>
 </div>
 <div class="res">
   <div><img id="imgPrevia" alt="Prévia da prancha"></div>
@@ -569,11 +582,35 @@ $('chatEnviar').onclick = async () => {
   chatAdd('Você', m); $('chatIn').value = ''; $('chatEnviar').disabled = true; $('chatInfo').textContent = 'analisando… (se houver ajuste, a prancha é refeita – pode levar alguns minutos)';
   try {
     const fd = new FormData(); fd.append('mensagem', m);
-    const r = await fetch(`${API}/api/chat/${job}`, { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r));
+    const r = await fetch(`${API}/api/chat/${job}`, { method: 'POST', body: fd });
+    if (r.status === 402) { const q = await r.json(); chatAdd('Sistema', q.erro); abrirRecarga(q); $('chatIn').value = m; throw null; }
+    if (!r.ok) throw new Error(await erroDe(r));
     const j = await r.json(); chatAdd('Assistente', j.resposta || '(sem resposta)');
+    if (j.limite) $('chatCont').textContent = `${j.usadas} de ${j.limite} mensagens usadas`;
     if (j.resultado) { mostrar(j.resultado); chatAdd('Sistema', 'Prancha refeita. Se já tinha gerado o memorial, confira a prancha e gere de novo.'); }
-  } catch (e) { chatAdd('Sistema', e.message); }
+  } catch (e) { if (e) chatAdd('Sistema', e.message); }
   $('chatEnviar').disabled = false; $('chatInfo').textContent = '';
+};
+let recTimer = null;
+function abrirRecarga(q) {
+  $('recBox').style.display = 'block'; $('recPix').style.display = 'none';
+  $('recTit').textContent = `Recarga do chat: mais ${q.msgs_recarga} mensagens por ${q.preco_recarga.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`;
+  ['nome', 'doc', 'email'].forEach(k => { if (!$('r_p' + k).value) $('r_p' + k).value = $('p_' + k).value; });
+}
+$('recPagar').onclick = async () => {
+  const fd = new FormData(); fd.append('nome', $('r_pnome').value); fd.append('cpf_cnpj', $('r_pdoc').value); fd.append('email', $('r_pemail').value);
+  $('recPagar').disabled = true;
+  try {
+    const r = await fetch(`${API}/api/chat_recarga/${job}`, { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r));
+    const j = await r.json(); $('recImg').src = 'data:image/png;base64,' + j.qr_base64; $('recTxt').value = j.copia_cola; $('recPix').style.display = 'block';
+    if (recTimer) clearInterval(recTimer);
+    recTimer = setInterval(async () => {
+      try { const q = await (await fetch(`${API}/api/chat_recarga/${job}`)).json();
+        if (q.liberado) { clearInterval(recTimer); recTimer = null; $('recBox').style.display = 'none'; chatAdd('Sistema', `Recarga confirmada. Chat liberado (limite agora: ${q.limite} mensagens). Pode enviar.`); }
+      } catch (e) { }
+    }, 5000);
+  } catch (e) { chatAdd('Sistema', e.message); }
+  $('recPagar').disabled = false;
 };
 $('chatIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chatEnviar').click(); } };
 $('btnPdf').onclick = () => baixar('pdf');

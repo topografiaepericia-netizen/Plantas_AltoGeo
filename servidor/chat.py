@@ -14,7 +14,6 @@ import urllib.error
 import urllib.request
 
 API = 'https://api.anthropic.com/v1/messages'
-MAX_MSG_POR_TRABALHO = 40
 MAX_VOLTAS = 6
 
 # campos que o chat pode alterar (caminho com pontos; índice numérico para listas)

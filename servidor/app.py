@@ -54,6 +54,7 @@ EXT_LEV = {'.dxf', '.txt', '.csv', '.kml', '.kmz'}
 EXT_IMG = {'.png', '.jpg', '.jpeg'}
 VALIDADE_H = 24
 RE_JOB = re.compile(r'^[0-9a-f]{32}$')
+RE_RECARGA = re.compile(r'^([0-9a-f]{32})-chat-([A-Za-z0-9_]+)$')
 
 app = FastAPI(title='Gerador de Plantas ALTO GEO', docs_url=None, redoc_url=None)
 origens = [o.strip() for o in os.environ.get('ALLOWED_ORIGINS', 'https://altogeo-plantas.netlify.app').split(',') if o.strip()]
@@ -91,6 +92,7 @@ ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'sai
         'saida/prancha_conferencias.json': 'application/json', 'config.json': 'application/json',
         'saida/memorial.pdf': 'application/pdf', 'saida/dados_memorial.json': 'application/json',
         'saida/memorial_conferencia.json': 'application/json', 'tipo.txt': 'text/plain', 'chat.json': 'application/json',
+        'chat_creditos.json': 'application/json',
         'saida/locacao.pdf': 'application/pdf', 'saida/locacao.dxf': 'application/dxf',
         'saida/pontos_locacao.csv': 'text/csv', 'saida/pontos_locacao.txt': 'text/plain',
         'saida/memorial.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
@@ -306,8 +308,12 @@ async def chat_prancha(job: str, mensagem: str = Form(...)):
         raise HTTPException(400, 'Escreva o comando.')
     hp = os.path.join(d, 'chat.json')
     hist = json.load(open(hp)) if os.path.exists(hp) else []
-    if sum(1 for m in hist if m['role'] == 'user' and isinstance(m['content'], str)) >= chat.MAX_MSG_POR_TRABALHO:
-        raise HTTPException(429, 'Limite de mensagens deste trabalho atingido.')
+    usadas = sum(1 for m in hist if m['role'] == 'user' and isinstance(m['content'], str))
+    if usadas >= _chat_limite(d):
+        n, v = ext.chat_recarga()
+        return JSONResponse({'recarga': True, 'usadas': usadas, 'limite': _chat_limite(d), 'msgs_recarga': n, 'preco_recarga': v,
+                             'erro': f'Você usou as {usadas} mensagens disponíveis neste trabalho. Faça uma recarga por Pix para liberar mais {n} mensagens.'},
+                            status_code=402)
     cfg = json.load(open(os.path.join(d, 'config.json')))
     rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
     dm = json.load(open(os.path.join(d, 'saida', 'dados_memorial.json')))
@@ -324,7 +330,76 @@ async def chat_prancha(job: str, mensagem: str = Form(...)):
     if cfg2 != cfg and resultado is None:                    # alterou mas não refez: grava a config para a próxima
         json.dump(cfg2, open(os.path.join(d, 'config.json'), 'w'), ensure_ascii=False, indent=1)
     threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
-    return {'resposta': texto, 'resultado': resultado}
+    return {'resposta': texto, 'resultado': resultado, 'usadas': usadas + 1, 'limite': _chat_limite(d)}
+
+
+def _creditos(d):
+    p = os.path.join(d, 'chat_creditos.json')
+    return json.load(open(p)) if os.path.exists(p) else {'extras': 0, 'pagos': [], 'pendente': None}
+
+
+def _salvar_creditos(job, d, c):
+    b = json.dumps(c).encode()
+    open(os.path.join(d, 'chat_creditos.json'), 'wb').write(b)
+    ext.guardar_bytes(b, f'{job}/chat_creditos.json')
+
+
+def _chat_limite(d):
+    return ext.chat_gratis() + int(_creditos(d).get('extras', 0))
+
+
+def _aplicar_recarga(job, pagamento_id):
+    d = os.path.join(JOBS, job)
+    if not os.path.isdir(d):
+        try:
+            d = _job_dir(job)
+        except HTTPException:
+            return False
+    c = _creditos(d)
+    if pagamento_id in c['pagos']:                           # idempotente: webhook e consulta não somam duas vezes
+        return True
+    n, _ = ext.chat_recarga()
+    c['extras'] = int(c.get('extras', 0)) + n
+    c['pagos'].append(pagamento_id)
+    c['pendente'] = None
+    _salvar_creditos(job, d, c)
+    threading.Thread(target=ext.avisar_venda, daemon=True, args=('Recarga do chat', f'Recarga de chat paga. Trabalho {job[:8]}.')).start()
+    return True
+
+
+@app.post('/api/chat_recarga/{job}')
+async def chat_recarga(job: str, nome: str = Form(...), cpf_cnpj: str = Form(...), email: str = Form('')):
+    d = _job_dir(job)
+    if not ext.asaas_ativo():
+        raise HTTPException(503, 'Pagamento por Pix ainda não configurado.')
+    doc = ''.join(ch for ch in cpf_cnpj if ch.isdigit())
+    if len(doc) not in (11, 14) or len(nome.strip()) < 3:
+        raise HTTPException(400, 'Informe nome e CPF (11 dígitos) ou CNPJ (14 dígitos) válidos.')
+    n, v = ext.chat_recarga()
+    c = _creditos(d)
+    ref = f'{job}-chat-{len(c["pagos"]) + 1}x{uuid.uuid4().hex[:6]}'
+    vence = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+    try:
+        cob = await run_in_threadpool(ext.criar_cobranca_pix, job, nome.strip(), doc, email.strip(), vence, v,
+                                      f'Gerador de Plantas ALTO GEO – recarga do chat ({n} mensagens)', ref)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    c['pendente'] = cob['id']
+    _salvar_creditos(job, d, c)
+    return {**cob, 'msgs_recarga': n}
+
+
+@app.get('/api/chat_recarga/{job}')
+async def chat_recarga_status(job: str):
+    d = _job_dir(job)
+    c = _creditos(d)
+    if c.get('pendente') and ext.asaas_ativo():
+        status, ref = await run_in_threadpool(ext.status_cobranca, c['pendente'])
+        m = RE_RECARGA.match(ref or '')
+        if status in ext.PAGO and m and m.group(1) == job:
+            _aplicar_recarga(job, c['pendente'])
+            c = _creditos(d)
+    return {'liberado': not c.get('pendente'), 'limite': _chat_limite(d)}
 
 
 @app.get('/api/previa/{job}.jpg')
@@ -625,8 +700,12 @@ async def asaas_webhook(request: Request):
         return {'ok': True}
     pag = ev.get('payment') or {}
     job = pag.get('externalReference') or ''
-    if ev.get('event') in ('PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED') and RE_JOB.match(job):
-        _marcar_pago(job, 'webhook')
+    if ev.get('event') in ('PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED'):
+        m = RE_RECARGA.match(job)
+        if RE_JOB.match(job):
+            _marcar_pago(job, 'webhook')
+        elif m and pag.get('id'):
+            _aplicar_recarga(m.group(1), pag['id'])
     return {'ok': True}
 
 

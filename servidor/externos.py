@@ -102,7 +102,7 @@ def _erro(corpo):
         return corpo[:300].decode(errors='replace')
 
 
-def criar_cobranca_pix(job, nome, cpf_cnpj, email, vencimento_iso):
+def criar_cobranca_pix(job, nome, cpf_cnpj, email, vencimento_iso, valor=None, descricao=None, ref=None):
     """cria (ou reaproveita) o cliente, cria a cobrança Pix e devolve id, QR Code (base64) e copia e cola"""
     base, h = _asaas()
     doc = ''.join(ch for ch in cpf_cnpj if ch.isdigit())
@@ -118,8 +118,8 @@ def criar_cobranca_pix(job, nome, cpf_cnpj, email, vencimento_iso):
             raise RuntimeError('Asaas (cliente): ' + _erro(corpo))
         cliente = json.loads(corpo)['id']
     st, corpo = _req('POST', f'{base}/payments', h, {
-        'customer': cliente, 'billingType': 'PIX', 'value': preco(), 'dueDate': vencimento_iso,
-        'description': 'Gerador de Plantas ALTO GEO – prancha + memorial', 'externalReference': job})
+        'customer': cliente, 'billingType': 'PIX', 'value': valor if valor is not None else preco(), 'dueDate': vencimento_iso,
+        'description': descricao or 'Gerador de Plantas ALTO GEO – prancha + memorial', 'externalReference': ref or job})
     if st not in (200, 201):
         raise RuntimeError('Asaas (cobrança): ' + _erro(corpo))
     pag = json.loads(corpo)
@@ -195,3 +195,13 @@ def apagar(chave):
         _req('DELETE', f'{url}/storage/v1/object/{BUCKET}', dict(h, **{'Content-Type': 'application/json'}), dados={'prefixes': [chave]}, timeout=20)
     except Exception:                                # noqa: BLE001
         pass
+
+
+# ------------------------------------------------------------------ chat: mensagens grátis e recarga
+def chat_gratis():
+    return int(os.environ.get('CHAT_GRATIS', '10'))
+
+
+def chat_recarga():
+    """(mensagens por recarga, preço)"""
+    return int(os.environ.get('CHAT_RECARGA_MSGS', '10')), float(os.environ.get('CHAT_RECARGA_PRECO', '10.00'))
