@@ -181,7 +181,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     <hr style="border:none;border-top:1px solid var(--lin);margin:12px 0">
     <div id="pagBox">
       <b style="font-size:14px">Pagamento por Pix – <span id="preco">R$ 67,00</span></b>
-      <p style="font-size:12px;color:#666;margin:4px 0">A prévia acima tem marca d'água. Depois que o Pix cair, o PDF e o DXF sem marca são liberados aqui na hora.</p>
+      <p style="font-size:12px;color:#666;margin:4px 0">A prévia acima tem marca d'água. Depois que o Pix cair, a planta (PDF e DXF) e o memorial descritivo (PDF e Word) são liberados aqui na hora.</p>
       <div class="linha">
         <label class="campo">Nome completo ou razão social<input id="p_nome" autocomplete="name"></label>
         <label class="campo">CPF ou CNPJ<input id="p_doc" inputmode="numeric"></label>
@@ -199,6 +199,8 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     <div class="linha" style="margin-top:8px">
       <button id="btnPdf" disabled>Baixar PDF</button>
       <button id="btnDxf" disabled>Baixar DXF</button>
+      <button id="btnMemPdf" disabled>Memorial PDF</button>
+      <button id="btnMemDoc" disabled>Memorial Word</button>
     </div>
     <details style="margin-top:8px"><summary style="font-size:12px;color:#777">Administrador</summary>
       <label class="campo">Chave de administrador<input type="password" id="token" autocomplete="off"></label>
@@ -340,10 +342,10 @@ async function baixar(tipo) {
   try {
     const r = await fetch(`${API}/api/download/${job}/${tipo}`, { headers: { 'x-admin-token': $('token').value } });
     if (!r.ok) throw new Error(await erroDe(r));
-    const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'Planta_ALTO_GEO.' + tipo; a.click(); URL.revokeObjectURL(a.href);
+    const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = ({ pdf: 'Planta_ALTO_GEO.pdf', dxf: 'Planta_ALTO_GEO.dxf', memorial_pdf: 'Memorial_Descritivo.pdf', memorial_docx: 'Memorial_Descritivo.docx' })[tipo]; a.click(); URL.revokeObjectURL(a.href);
   } catch (e) { $('errDown').textContent = e.message; }
 }
-function liberar(ok) { $('btnPdf').disabled = !ok; $('btnDxf').disabled = !ok; $('pagoBox').style.display = ok ? 'block' : 'none';
+function liberar(ok) { ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i => $(i).disabled = !ok); $('pagoBox').style.display = ok ? 'block' : 'none';
   if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; $('pixBox').style.display = 'none';
     $('resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
     try { document.title = '✔ Pagamento confirmado – ALTO GEO'; } catch (e) { } } }
@@ -367,7 +369,7 @@ $('btnPagar').onclick = async () => {
   } catch (e) { $('errDown').textContent = e.message; $('btnPagar').disabled = false; }
 };
 $('btnCopiar').onclick = () => { $('pixTxt').select(); navigator.clipboard && navigator.clipboard.writeText($('pixTxt').value); };
-$('token').oninput = () => { const t = !!$('token').value; $('btnPdf').disabled = !t; $('btnDxf').disabled = !t; };
+$('token').oninput = () => { const t = !!$('token').value; ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i => $(i).disabled = !t); };
 fetch(API + '/api/preco').then(r => r.json()).then(j => { $('preco').textContent = j.preco.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); if (!j.pix_ativo) $('btnPagar').title = 'Pix ainda não configurado no servidor'; }).catch(() => { });
 $('btnExemplo').onclick = async () => {
   $('btnExemplo').disabled = true; $('infoExemplo').textContent = 'gerando… (no plano grátis pode levar 1 a 2 minutos)';
@@ -378,6 +380,8 @@ $('btnExemplo').onclick = async () => {
 $('btnPdf').onclick = () => baixar('pdf');
 $('btnPdf2').onclick = () => baixar('pdf');
 $('btnDxf2').onclick = () => baixar('dxf');
+$('btnMemPdf').onclick = $('btnMemPdf2').onclick = () => baixar('memorial_pdf');
+$('btnMemDoc').onclick = $('btnMemDoc2').onclick = () => baixar('memorial_docx');
 $('btnDxf').onclick = () => baixar('dxf');
 </script>
 </body>

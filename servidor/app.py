@@ -38,6 +38,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 import leitor                                    # noqa: E402
 from motor.planialt import Prancha               # noqa: E402
+from motor import memorial                       # noqa: E402
 from servidor import externos as ext            # noqa: E402
 import datetime                                  # noqa: E402
 import threading                                 # noqa: E402
@@ -83,7 +84,9 @@ async def _salvar(arq: UploadFile, pasta: str, nome_base: str, permitidas: set) 
 
 
 ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'saida/prancha.dxf': 'application/dxf',
-        'saida/prancha_conferencias.json': 'application/json', 'config.json': 'application/json'}
+        'saida/prancha_conferencias.json': 'application/json', 'config.json': 'application/json',
+        'saida/memorial.pdf': 'application/pdf',
+        'saida/memorial.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
 
 
 def _job_dir(job: str) -> str:
@@ -249,6 +252,11 @@ async def _gerar_job(job, pasta, cfg):
         pr = Prancha(cfg, pasta)
         pdf, dxf, rel = await run_in_threadpool(pr.gerar, os.path.join(pasta, 'saida'), 'prancha')
         await run_in_threadpool(_previa, pdf, os.path.join(pasta, 'previa.jpg'))
+        try:                                                 # memorial com os mesmos números da prancha
+            await run_in_threadpool(memorial.gerar, pr, os.path.join(pasta, 'saida'))
+        except Exception as e:                               # noqa: BLE001
+            rel['erros'].append(f'Falha ao gerar o memorial descritivo: {e}')
+            json.dump(rel, open(os.path.join(pasta, 'saida', 'prancha_conferencias.json'), 'w'), ensure_ascii=False, indent=1)
     except Exception as e:                                   # noqa: BLE001
         return JSONResponse({'job': job, 'ok': False, 'erro': f'Falha ao gerar a prancha: {e}'}, status_code=422)
     threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
@@ -277,16 +285,23 @@ def conferencias(job: str):
 @app.get('/api/download/{job}/{tipo}')
 def download(job: str, tipo: str, request: Request):
     d = _job_dir(job)
-    if tipo not in ('pdf', 'dxf'):
+    ARQ = {'pdf': ('prancha.pdf', 'Planta_ALTO_GEO.pdf', 'application/pdf'),
+           'dxf': ('prancha.dxf', 'Planta_ALTO_GEO.dxf', 'application/dxf'),
+           'memorial_pdf': ('memorial.pdf', 'Memorial_Descritivo.pdf', 'application/pdf'),
+           'memorial_docx': ('memorial.docx', 'Memorial_Descritivo.docx',
+                             'application/vnd.openxmlformats-officedocument.wordprocessingml.document')}
+    if tipo not in ARQ:
         raise HTTPException(404, 'Tipo inválido.')
     rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
     if rel['erros']:
         raise HTTPException(409, 'A prancha tem erros bloqueantes e não pode ser baixada.')
     if not _autorizado(request, d):
         raise HTTPException(402, 'Pagamento pendente.')
-    p = os.path.join(d, 'saida', f'prancha.{tipo}')
-    return FileResponse(p, filename=f'Planta_ALTO_GEO.{tipo}',
-                        media_type='application/pdf' if tipo == 'pdf' else 'application/dxf')
+    arq, nome, mime = ARQ[tipo]
+    p = os.path.join(d, 'saida', arq)
+    if not os.path.exists(p):
+        raise HTTPException(404, 'Arquivo não encontrado.')
+    return FileResponse(p, filename=nome, media_type=mime)
 
 
 
