@@ -46,6 +46,7 @@ button:disabled{opacity:.5;cursor:wait}
 table{border-collapse:collapse;width:100%;font-size:13px}
 td,th{border-bottom:1px solid var(--lin);padding:6px 8px;text-align:left}
 td input{width:100%;padding:6px 8px}
+.tb{border-collapse:collapse;width:100%;font-size:12px}.tb td,.tb th{border:1px solid var(--lin);padding:4px 6px;text-align:left}.tb th{background:#eef2f6}
 .res{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px}
 .res img{width:100%;border:1px solid var(--lin);border-radius:8px;background:#fff}
 .lista{font-size:13px;line-height:1.5;margin:0;padding-left:18px}
@@ -63,12 +64,13 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 </header>
 <main>
 <h1>Novo trabalho</h1>
-<p class="sub">Fase de testes. Por enquanto só o planialtimétrico em A3 está disponível. As outras finalidades e formatos entram nas próximas etapas.</p>
+<p class="sub">Fase de testes. Disponíveis: planialtimétrico em A3 e locação de obra (encaixe de projeto). As outras finalidades e formatos entram nas próximas etapas.</p>
 
 <h2>1. Finalidade e folha</h2>
 <div class="grade" id="finalidades"></div>
 <div class="linha" style="margin-top:10px" id="formatos"></div>
 
+<div id="fluxoPlanta">
 <div class="card" style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
   <span style="font-size:13px">Quer ver como fica antes? Gere a prancha de exemplo (Florianópolis) com um clique.</span>
   <button id="btnExemplo" type="button">Gerar exemplo</button><span id="infoExemplo" style="font-size:12px;color:#777"></span>
@@ -162,6 +164,65 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 </div>
 </div>
 
+</div>
+
+<div id="fluxoLoc" style="display:none">
+<h2>2. Arquivos</h2>
+<div class="card">
+  <div class="linha">
+    <label class="campo">Levantamento de campo (DXF, TXT, CSV)<input type="file" id="l_lev" accept=".dxf,.txt,.csv"></label>
+    <label class="campo">Projeto do arquiteto / estrutural (DXF)<input type="file" id="l_prj" accept=".dxf"></label>
+  </div>
+  <button id="l_btnLer" style="margin-top:8px">Ler arquivos</button> <span id="l_info" style="font-size:12px;color:#555"></span>
+  <div class="err" id="l_err"></div>
+</div>
+<div id="l_passo2" style="display:none">
+<h2>3. Camadas do projeto – o que é cada uma</h2>
+<div class="card"><p style="font-size:12px;color:#666;margin:0 0 6px">O sistema sugeriu pelo nome da camada. Confira e corrija. Pilares, blocos, lamelas e eixos fora do esquadro da malha são avisados e saem com linha de referência para locar por linha (não por X/Y).</p>
+  <table class="tb" id="l_tbCam"></table></div>
+<h2>4. Por onde encaixar o projeto</h2>
+<div class="card">
+  <label style="font-size:13px"><input type="radio" name="l_ref" value="meio_fio" checked> Pelo meio-fio <b>(recomendado)</b></label>
+  <label style="font-size:13px;margin-left:16px"><input type="radio" name="l_ref" value="muro"> Pelos muros existentes</label>
+  <div class="linha" style="margin-top:8px">
+    <label class="campo">Camada(s) do projeto da referência<select id="l_refCam" multiple size="4"></select></label>
+    <label class="campo">Pontos de campo da mesma referência (nomes, separados por vírgula)<textarea id="l_refPts" rows="3"></textarea></label>
+  </div>
+  <p style="font-size:12px;color:#666;margin:6px 0">Se a referência for um único meio-fio reto, a posição ao longo da rua fica indefinida: informe também uma segunda referência (muro lateral ou divisa).</p>
+  <div class="linha">
+    <label class="campo">2ª referência – camada(s) do projeto (opcional)<select id="l_ref2Cam" multiple size="4"></select></label>
+    <label class="campo">2ª referência – pontos de campo<textarea id="l_ref2Pts" rows="3"></textarea></label>
+  </div>
+  <div class="linha" style="margin-top:6px">
+    <label class="campo">Perímetro do terreno levantado – pontos em ordem (opcional, para conferir se a obra cabe no lote)<input id="l_perim"></label>
+  </div>
+  <div style="font-size:12px;color:#555;margin-top:4px" id="l_grupos"></div>
+</div>
+<h2>5. Saída e carimbo</h2>
+<div class="card">
+  <div class="linha">
+    <label class="campo">Arquivo para a estação / controladora<select id="l_fmt"></select></label>
+    <label class="campo">Tolerância do resíduo do encaixe (mm)<input id="l_tol" type="number" value="50"></label>
+    <label class="campo">Tolerância de esquadro (graus)<input id="l_esq" type="number" value="0.5" step="0.1"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Obra / proprietário<input id="l_prop"></label>
+    <label class="campo">Endereço<input id="l_end"></label>
+    <label class="campo">ART/TRT nº<input id="l_art"></label>
+    <label class="campo">Data<input id="l_data" placeholder="DEZEMBRO/2026"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Responsável técnico (vazio = ALTO GEO)<input id="l_rtn"></label>
+    <label class="campo">Título<input id="l_rtt"></label>
+    <label class="campo">Registro<input id="l_rtr"></label>
+    <label class="campo">Empresa<input id="l_rte"></label>
+  </div>
+  <button id="l_btnGerar" style="margin-top:8px">Encaixar projeto e gerar locação</button> <span id="l_info2" style="font-size:12px;color:#555"></span>
+  <div class="err" id="l_err2"></div>
+</div>
+</div>
+</div>
+
 <div id="resultado" style="display:none">
 <h2>Resultado</h2>
   <div id="pagoBox" style="display:none;position:sticky;top:0;z-index:5;margin:0 0 12px;box-shadow:0 2px 8px rgba(0,0,0,.15);padding:14px;border-radius:8px;background:#e6f4ea;border:2px solid #1e7e34;text-align:center">
@@ -169,6 +230,15 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     <div style="font-size:13px;margin:4px 0 10px">Seus arquivos estão liberados. Clique para baixar:</div>
     <button id="btnPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Baixar PDF</button>
     <button id="btnDxf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Baixar DXF</button>
+    <div id="memBtns2" style="margin-top:8px">
+      <button id="btnMemPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Memorial PDF</button>
+      <button id="btnMemDoc2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Memorial Word</button>
+    </div>
+    <div id="locBtns2" style="display:none;margin-top:8px">
+      <button id="btnLocPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Locação PDF</button>
+      <button id="btnLocDxf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Locação DXF</button>
+      <button id="btnLocPts2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Pontos p/ estação</button>
+    </div>
   </div>
 <div class="res">
   <div><img id="imgPrevia" alt="Prévia da prancha"></div>
@@ -190,7 +260,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     </div>
     <div id="pagBox" style="display:none">
       <b style="font-size:14px">Pagamento por Pix – <span id="preco">R$ 67,00</span></b>
-      <p style="font-size:12px;color:#666;margin:4px 0">A prévia acima tem marca d'água. Depois que o Pix cair, a planta (PDF e DXF) e o memorial descritivo (PDF e Word) sem marca d'água são liberados aqui na hora.</p>
+      <p id="pagTxt" style="font-size:12px;color:#666;margin:4px 0">A prévia acima tem marca d'água. Depois que o Pix cair, a planta (PDF e DXF) e o memorial descritivo (PDF e Word) sem marca d'água são liberados aqui na hora.</p>
       <div class="linha">
         <label class="campo">Nome completo ou razão social<input id="p_nome" autocomplete="name"></label>
         <label class="campo">CPF ou CNPJ<input id="p_doc" inputmode="numeric"></label>
@@ -227,7 +297,13 @@ const $ = id => document.getElementById(id);
 const FIN = [['Planialtimétrico', 'Curvas, cotas e via', true], ['Planimétrico cadastral', 'em breve', false], ['Desmembramento', 'em breve', false],
   ['Unificação', 'em breve', false], ['Retificação de área', 'em breve', false], ['Usucapião', 'em breve', false], ['Georreferenciamento rural', 'em breve', false],
   ['Mapa de declividade', 'em breve', false], ['Volumetria', 'em breve', false]];
-FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.className = 'opc' + (on ? ' sel' : ' off'); d.innerHTML = `<b>${t}</b><span>${s}</span>`; $('finalidades').appendChild(d); });
+FIN.splice(1, 0, ['Locação de obra', 'Encaixe de projeto', true]);
+let modo = 'planta';
+FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.className = 'opc' + (i === 0 ? ' sel' : on ? '' : ' off'); d.innerHTML = `<b>${t}</b><span>${s}</span>`;
+  if (on) d.onclick = () => { [...$('finalidades').children].forEach(x => x.classList.remove('sel')); d.classList.add('sel');
+    modo = t === 'Locação de obra' ? 'locacao' : 'planta'; $('fluxoPlanta').style.display = modo === 'planta' ? 'block' : 'none';
+    $('fluxoLoc').style.display = modo === 'locacao' ? 'block' : 'none'; $('resultado').style.display = 'none'; };
+  $('finalidades').appendChild(d); });
 ['A4', 'A3', 'A2', 'A1', 'A0'].forEach(f => { const d = document.createElement('div'); d.className = 'opc' + (f === 'A3' ? ' sel' : ' off'); d.style.minWidth = '70px'; d.innerHTML = `<b>${f}</b><span>${f === 'A3' ? 'disponível' : 'em breve'}</span>`; $('formatos').appendChild(d); });
 
 // status do servidor (o plano grátis "dorme": a primeira chamada pode levar ~1 min)
@@ -342,6 +418,7 @@ function mostrar(j) {
   pararPolling(); liberar(false); $('pixBox').style.display = 'none'; $('pagBox').style.display = 'none';
   $('memRes').innerHTML = ''; $('m_ok').checked = false; $('btnMemorial').disabled = true;
   $('memBox').style.display = j.bloqueada ? 'none' : 'block';
+  $('pagTxt').textContent = "A prévia acima tem marca d'água. Depois que o Pix cair, a planta (PDF e DXF) e o memorial descritivo (PDF e Word) sem marca d'água são liberados aqui na hora.";
   const faltando = (j.pendencias || []).some(p => p.includes('[A PREENCHER]'));
   $('btnPagar').disabled = j.bloqueada || faltando;
   $('btnPagar').title = j.bloqueada ? 'Corrija os erros que bloqueiam' : faltando ? 'Preencha os campos [A PREENCHER]' : '';
@@ -353,10 +430,12 @@ async function baixar(tipo) {
   try {
     const r = await fetch(`${API}/api/download/${job}/${tipo}`, { headers: { 'x-admin-token': $('token').value } });
     if (!r.ok) throw new Error(await erroDe(r));
-    const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = ({ pdf: 'Planta_ALTO_GEO.pdf', dxf: 'Planta_ALTO_GEO.dxf', memorial_pdf: 'Memorial_Descritivo.pdf', memorial_docx: 'Memorial_Descritivo.docx' })[tipo]; a.click(); URL.revokeObjectURL(a.href);
+    const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = ({ loc_pdf: 'Locacao_de_Obra.pdf', loc_dxf: 'Locacao_de_Obra.dxf', loc_pontos: 'Pontos_Locacao.' + (window.locExt || 'csv'), pdf: 'Planta_ALTO_GEO.pdf', dxf: 'Planta_ALTO_GEO.dxf', memorial_pdf: 'Memorial_Descritivo.pdf', memorial_docx: 'Memorial_Descritivo.docx' })[tipo]; a.click(); URL.revokeObjectURL(a.href);
   } catch (e) { $('errDown').textContent = e.message; }
 }
 function liberar(ok) { ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i => $(i).disabled = !ok); $('pagoBox').style.display = ok ? 'block' : 'none';
+  ['btnPdf2', 'btnDxf2', 'btnMemPdf2', 'btnMemDoc2'].forEach(i => $(i).style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'none' : '');
+  $('locBtns2').style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'block' : 'none';
   if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; $('pixBox').style.display = 'none';
     $('resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
     try { document.title = '✔ Pagamento confirmado – ALTO GEO'; } catch (e) { } } }
@@ -406,6 +485,76 @@ $('btnMemorial').onclick = async () => {
     }
   } catch (e) { $('memRes').textContent = e.message; $('btnMemorial').disabled = false; }
 };
+$('btnLocPdf2').onclick = () => baixar('loc_pdf'); $('btnLocDxf2').onclick = () => baixar('loc_dxf'); $('btnLocPts2').onclick = () => baixar('loc_pontos');
+// ---------------- locação de obra
+const TIPOS_LOC = [['meio_fio', 'Meio-fio'], ['muro', 'Muro existente'], ['divisa', 'Divisa / terreno'], ['pilar', 'Pilares'], ['bloco', 'Blocos de fundação'],
+  ['estaca', 'Estacas'], ['eixo', 'Eixos / gabarito'], ['lamela', 'Lamelas (diafragma)'], ['cantos', 'Cantos da edificação'], ['outro', 'Outro (não locar)']];
+let locDados = null;
+fetch(API + '/api/locacao/formatos').then(r => r.json()).then(j => { Object.entries(j).forEach(([k, v]) => { if (k === 'tipos') return; const o = document.createElement('option'); o.value = k; o.textContent = v; $('l_fmt').appendChild(o); }); }).catch(() => { });
+function preencherRef() {
+  const tipo = document.querySelector('input[name=l_ref]:checked').value;
+  [...$('l_refCam').options].forEach(o => o.selected = o.dataset.tipo === tipo);
+  [...$('l_ref2Cam').options].forEach(o => o.selected = o.dataset.tipo === (tipo === 'meio_fio' ? 'divisa' : 'divisa'));
+  const g = locDados.grupos; const ach = re => Object.keys(g).filter(k => re.test(k.toLowerCase()));
+  const mf = ach(tipo === 'meio_fio' ? /\bmf\b|meio|guia|sarjeta/ : /muro/).flatMap(k => g[k]);
+  $('l_refPts').value = mf.join(', ');
+}
+document.querySelectorAll('input[name=l_ref]').forEach(r => r.onchange = preencherRef);
+$('l_btnLer').onclick = async () => {
+  $('l_err').textContent = ''; if (!$('l_lev').files[0] || !$('l_prj').files[0]) { $('l_err').textContent = 'Escolha o levantamento e o projeto.'; return; }
+  const fd = new FormData(); fd.append('levantamento', $('l_lev').files[0]); fd.append('projeto', $('l_prj').files[0]);
+  $('l_btnLer').disabled = true; $('l_info').textContent = 'lendo…';
+  try {
+    const r = await fetch(API + '/api/locacao/ler', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r));
+    locDados = await r.json(); job = locDados.job;
+    $('l_info').textContent = `Projeto em coordenadas ${locDados.sistema === 'UTM' ? 'UTM (já georreferenciado)' : 'locais (o sistema transforma para UTM no encaixe)'} – ${locDados.camadas.length} camadas – ${locDados.pontos.length} pontos de campo.`;
+    const tb = $('l_tbCam'); tb.innerHTML = '<tr><th>Camada do projeto</th><th>Conteúdo</th><th>É o quê?</th></tr>';
+    ['l_refCam', 'l_ref2Cam'].forEach(id => $(id).innerHTML = '');
+    locDados.camadas.forEach(c => {
+      const tr = document.createElement('tr'); const cont = Object.entries(c.tipos).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ');
+      tr.innerHTML = `<td>${c.camada.replace(/</g, '&lt;')}</td><td style="font-size:11px">${cont}</td><td><select data-cam="${encodeURIComponent(c.camada)}">${TIPOS_LOC.map(([k, v]) => `<option value="${k}" ${k === c.sugestao ? 'selected' : ''}>${v}</option>`).join('')}</select></td>`;
+      tb.appendChild(tr);
+      ['l_refCam', 'l_ref2Cam'].forEach(id => { const o = document.createElement('option'); o.value = c.camada; o.textContent = c.camada; o.dataset.tipo = c.sugestao; $(id).appendChild(o); });
+    });
+    $('l_grupos').innerHTML = '<b>Pontos de campo por código:</b> ' + Object.entries(locDados.grupos).map(([k, v]) => `${k} (${v.length}): ${v.slice(0, 12).join(', ')}${v.length > 12 ? '…' : ''}`).join(' &nbsp;|&nbsp; ');
+    $('l_passo2').style.display = 'block'; preencherRef();
+  } catch (e) { $('l_err').textContent = e.message; }
+  $('l_btnLer').disabled = false;
+};
+const nomes = id => $(id).value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+$('l_btnGerar').onclick = async () => {
+  $('l_err2').textContent = '';
+  const mapa = {}; document.querySelectorAll('#l_tbCam select').forEach(s => mapa[decodeURIComponent(s.dataset.cam)] = s.value);
+  const refs = [{ nome: document.querySelector('input[name=l_ref]:checked').value === 'meio_fio' ? 'meio-fio' : 'muro', camadas: [...$('l_refCam').selectedOptions].map(o => o.value), pontos: nomes('l_refPts') }];
+  const c2 = [...$('l_ref2Cam').selectedOptions].map(o => o.value), p2 = nomes('l_ref2Pts');
+  if (c2.length && p2.length) refs.push({ nome: '2ª referência', camadas: c2, pontos: p2 });
+  const v = id => $(id).value.trim() || null;
+  const cfg = { refs, mapa, formato: $('l_fmt').value, perimetro: nomes('l_perim'), tolerancia_m: (+$('l_tol').value || 50) / 1000, tol_esquadro: +$('l_esq').value || 0.5,
+    carimbo: { proprietario: v('l_prop'), endereco: v('l_end'), art: v('l_art'), data: v('l_data') }, local_linha: v('l_end') };
+  if (v('l_rtn')) cfg.responsavel = { nome: v('l_rtn'), titulo: v('l_rtt') || '', registro: v('l_rtr') || '', empresa: v('l_rte') };
+  window.locExt = $('l_fmt').value.startsWith('csv') ? 'csv' : 'txt';
+  const fd = new FormData(); fd.append('config', JSON.stringify(cfg));
+  $('l_btnGerar').disabled = true; $('l_info2').textContent = 'encaixando e gerando… (no plano grátis pode levar alguns minutos)';
+  try {
+    const r = await fetch(`${API}/api/locacao/gerar/${job}`, { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r));
+    const j = await r.json(); mostrarLoc(j);
+  } catch (e) { $('l_err2').textContent = e.message; }
+  $('l_btnGerar').disabled = false; $('l_info2').textContent = '';
+};
+function mostrarLoc(j) {
+  job = j.job; $('resultado').style.display = 'block';
+  if (j.previa) $('imgPrevia').src = API + j.previa + '?t=' + Date.now();
+  $('resumo').innerHTML = `<b>${j.bloqueada ? '<span style="color:#c40000">Locação bloqueada</span>' : '<span class="ok">Encaixe conferido</span>'}</b>` +
+    (j.rms_mm !== null ? `<br>Resíduo do encaixe: RMS ${j.rms_mm.toLocaleString('pt-BR')} mm · máximo ${j.max_mm.toLocaleString('pt-BR')} mm` : '');
+  lista('lErros', j.erros); lista('lAvisos', j.avisos); lista('lPend', j.pendencias); lista('lConf', j.conferencias.concat((j.residuos || []).map(x => `Resíduo ${x.ref}: ${x.residuo_mm.toLocaleString('pt-BR')} mm`)));
+  pararPolling(); liberar(false); $('pixBox').style.display = 'none'; $('memBox').style.display = 'none';
+  $('pagBox').style.display = j.bloqueada ? 'none' : 'block'; $('btnPagar').disabled = j.bloqueada;
+  $('locBtns2').style.display = 'block';
+  const faltando = (j.pendencias || []).some(p => p.includes('[A PREENCHER]'));
+  $('btnPagar').disabled = j.bloqueada || faltando; $('btnPagar').title = faltando ? 'Preencha os campos [A PREENCHER]' : '';
+  $('pagTxt').textContent = "A prévia acima tem marca d'água. Depois que o Pix cair, a prancha de locação (PDF e DXF) e o arquivo de pontos para a estação são liberados aqui na hora.";
+  $('resultado').scrollIntoView({ behavior: 'smooth' });
+}
 $('btnPdf').onclick = () => baixar('pdf');
 $('btnPdf2').onclick = () => baixar('pdf');
 $('btnDxf2').onclick = () => baixar('dxf');

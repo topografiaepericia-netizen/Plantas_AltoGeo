@@ -18,6 +18,7 @@ Variáveis de ambiente:
   (pagamento e armazenamento: ver servidor/externos.py)
 """
 import json
+from collections import defaultdict
 import os
 import re
 import secrets
@@ -39,6 +40,7 @@ sys.path.insert(0, RAIZ)
 import leitor                                    # noqa: E402
 from motor.planialt import Prancha               # noqa: E402
 from motor import memorial, conferencia         # noqa: E402
+from motor import locacao, locacao_pdf           # noqa: E402
 from types import SimpleNamespace                # noqa: E402
 from servidor import externos as ext            # noqa: E402
 import datetime                                  # noqa: E402
@@ -87,7 +89,9 @@ async def _salvar(arq: UploadFile, pasta: str, nome_base: str, permitidas: set) 
 ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'saida/prancha.dxf': 'application/dxf',
         'saida/prancha_conferencias.json': 'application/json', 'config.json': 'application/json',
         'saida/memorial.pdf': 'application/pdf', 'saida/dados_memorial.json': 'application/json',
-        'saida/memorial_conferencia.json': 'application/json',
+        'saida/memorial_conferencia.json': 'application/json', 'tipo.txt': 'text/plain',
+        'saida/locacao.pdf': 'application/pdf', 'saida/locacao.dxf': 'application/dxf',
+        'saida/pontos_locacao.csv': 'text/csv', 'saida/pontos_locacao.txt': 'text/plain',
         'saida/memorial.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
 
 
@@ -301,6 +305,10 @@ def download(job: str, tipo: str, request: Request):
            'memorial_pdf': ('memorial.pdf', 'Memorial_Descritivo.pdf', 'application/pdf'),
            'memorial_docx': ('memorial.docx', 'Memorial_Descritivo.docx',
                              'application/vnd.openxmlformats-officedocument.wordprocessingml.document')}
+    pts_ext = 'csv' if os.path.exists(os.path.join(d, 'saida', 'pontos_locacao.csv')) else 'txt'
+    ARQ.update({'loc_pdf': ('locacao.pdf', 'Locacao_de_Obra.pdf', 'application/pdf'),
+                'loc_dxf': ('locacao.dxf', 'Locacao_de_Obra.dxf', 'application/dxf'),
+                'loc_pontos': (f'pontos_locacao.{pts_ext}', f'Pontos_Locacao.{pts_ext}', 'text/plain')})
     if tipo not in ARQ:
         raise HTTPException(404, 'Tipo inválido.')
     rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
@@ -314,6 +322,140 @@ def download(job: str, tipo: str, request: Request):
         raise HTTPException(404, 'Arquivo não encontrado.')
     return FileResponse(p, filename=nome, media_type=mime)
 
+
+
+# ------------------------------------------------------------------ encaixe de projeto – locação de obra
+EXT_PROJ = {'.dxf'}
+
+
+@app.get('/api/locacao/formatos')
+def locacao_formatos():
+    return {k: v[0] for k, v in locacao.FORMATOS.items()} | {'tipos': locacao.ROTULO}
+
+
+@app.post('/api/locacao/ler')
+async def locacao_ler(levantamento: UploadFile = File(...), projeto: UploadFile = File(...)):
+    _limpar_antigos()
+    job = uuid.uuid4().hex
+    pasta = os.path.join(JOBS, job)
+    os.makedirs(os.path.join(pasta, 'saida'))
+    open(os.path.join(pasta, 'tipo.txt'), 'w').write('locacao')
+    lev = await _salvar(levantamento, pasta, 'levantamento', EXT_LEV)
+    prj = await _salvar(projeto, pasta, 'projeto', EXT_PROJ)
+    try:
+        r = await run_in_threadpool(leitor.ler, lev)
+        p = await run_in_threadpool(locacao.ler_projeto, prj)
+    except Exception as e:                                   # noqa: BLE001
+        raise HTTPException(422, f'Não foi possível ler os arquivos: {e}')
+    grupos = defaultdict(list)
+    for pt in r['pontos']:
+        grupos[pt.get('cod') or pt.get('camada') or 'sem código'].append(pt['n'])
+    return {'job': job, 'crs': r['crs'], 'avisos': r['avisos'], 'grupos': grupos,
+            'pontos': [{k: q.get(k) for k in ('n', 'E', 'N', 'cod')} for q in r['pontos']],
+            'camadas': p['resumo'], 'sistema': locacao.detectar_sistema(p)}
+
+
+@app.post('/api/locacao/gerar/{job}')
+async def locacao_gerar(job: str, config: str = Form(...)):
+    d = _job_dir(job)
+    if _tipo_job(d) != 'locacao':
+        raise HTTPException(400, 'Trabalho não é de locação.')
+    try:
+        cfg = json.loads(config)
+    except Exception:                                        # noqa: BLE001
+        raise HTTPException(400, 'Configuração inválida.')
+
+    def _fazer():
+        lev = [f for f in os.listdir(d) if f.startswith('levantamento')][0]
+        r = leitor.ler(os.path.join(d, lev))
+        P = {}
+        for pt in r['pontos']:
+            P.setdefault(pt['n'], (pt['E'], pt['N']))
+        proj = locacao.ler_projeto(os.path.join(d, 'projeto.dxf'))
+        sistema = locacao.detectar_sistema(proj)
+        refs, refs_info, faltam = [], [], []
+        for rf in cfg.get('refs', []):
+            g = locacao.geometria_ref(proj, rf.get('camadas', []))
+            en = [P[n] for n in rf.get('pontos', []) if n in P]
+            faltam += [n for n in rf.get('pontos', []) if n not in P]
+            if g is not None and en:
+                refs.append((g, en, rf.get('nome', 'referência')))
+                refs_info.append((rf.get('nome', 'referência'), en))
+        rel = dict(erros=[], avisos=[], pendencias=[], conferencias=[])
+        try:                                                 # fuso / MC a partir do sistema do levantamento
+            ep = int(str(r['crs']).split(':')[1])
+            fz = ep - 31960 if 31960 < ep < 32000 else ep - 31954
+            cfg.setdefault('fuso', f'{fz} S' if 31960 < ep < 32000 else f'{fz} N')
+            cfg.setdefault('mc', f'{abs(fz * 6 - 183)}° {"O" if fz * 6 - 183 < 0 else "L"}')
+        except Exception:                                    # noqa: BLE001
+            rel['pendencias'].append('[A PREENCHER] Sistema de coordenadas do levantamento (fuso UTM).')
+        kc = cfg.get('carimbo', {})
+        for campo_, nome_ in (('proprietario', 'Obra / proprietário'), ('endereco', 'Endereço'), ('art', 'ART/TRT nº'), ('data', 'Data')):
+            if not kc.get(campo_):
+                rel['pendencias'].append(f'[A PREENCHER] {nome_} no carimbo.')
+        if faltam:
+            rel['erros'].append(f"Pontos de campo não encontrados: {', '.join(faltam)}")
+        if not refs:
+            rel['erros'].append('Escolha a referência do encaixe (meio-fio ou muro): camada do projeto e pontos de campo.')
+            return rel, None
+        enc = locacao.encaixar(refs, sistema=sistema)
+        if not enc.get('ok'):
+            rel['erros'].append(enc.get('erro', 'Falha no encaixe.'))
+            return rel, None
+        enc['sistema'] = sistema
+        tol = float(cfg.get('tolerancia_m', 0.05))
+        if not enc['determinado']:
+            rel['erros'].append('As referências não definem a posição do projeto ao longo da via (ex.: só um meio-fio reto). '
+                                'Acrescente uma segunda referência: muro lateral, divisa ou outro meio-fio em outra direção.')
+        if enc['max'] > tol:
+            rel['erros'].append(f"Resíduo máximo do encaixe {enc['max'] * 1000:.1f} mm acima da tolerância de {tol * 1000:.0f} mm: "
+                                f"conferir se a camada do projeto e os pontos de campo são do mesmo elemento.")
+        rel['conferencias'].append(f"Projeto em coordenadas {'UTM' if sistema == 'UTM' else 'locais'}; encaixe rígido sem escala; rotação {enc['rotacao']:.4f}°.".replace('.', ',', 1) if False else
+                                  f"Projeto em coordenadas {'UTM' if sistema == 'UTM' else 'locais'}; encaixe rígido sem escala; rotação {enc['rotacao']:.4f}°".replace('.', ',') + '.')
+        rel['conferencias'].append(f"Resíduo RMS {enc['rms'] * 1000:.1f} mm; máximo {enc['max'] * 1000:.1f} mm".replace('.', ',') + f" em {sum(len(e) for _, e in refs_info)} pontos de referência.")
+        pts, avisos, malha = locacao.elementos(proj, cfg.get('mapa', {}), float(cfg.get('tol_esquadro', 0.5)))
+        if not pts:
+            rel['erros'].append('Nenhum elemento a locar: indique as camadas de pilares, estacas, eixos, lamelas ou cantos.')
+        for p in pts:
+            p['E'], p['N'] = locacao.aplicar(enc, p['x'], p['y'])
+        perim = [P[n] for n in cfg.get('perimetro', []) if n in P]
+        if len(perim) >= 3:
+            from shapely.geometry import Polygon as _Pg, Point as _Pt
+            lote = _Pg(perim)
+            fora = [p['id'] for p in pts if p['tipo'] in ('pilar', 'bloco', 'estaca', 'cantos', 'lamela') and not lote.buffer(0.001).contains(_Pt(p['E'], p['N']))]
+            if fora:
+                rel['avisos'].append(f"Pontos fora do terreno levantado: {', '.join(fora[:12])}{'…' if len(fora) > 12 else ''} – conferir o encaixe.")
+        rel['avisos'] += avisos
+        rel['conferencias'].append((f"{len(pts)} pontos de locação; malha da obra a {malha:.2f}° (desvios acima de {cfg.get('tol_esquadro', 0.5)}° são avisados).").replace('.', ',').rstrip(',') + '.' if malha is not None
+                                   else f'{len(pts)} pontos de locação.')
+        saida = os.path.join(d, 'saida')
+        for f in ('pontos_locacao.csv', 'pontos_locacao.txt'):
+            if os.path.exists(os.path.join(saida, f)):
+                os.remove(os.path.join(saida, f))
+        ext, conteudo = locacao.arquivo_pontos(pts, cfg.get('formato', 'csv_pnezd'))
+        open(os.path.join(saida, f'pontos_locacao.{ext}'), 'w', encoding='utf-8').write(conteudo)
+        locacao.dxf_locacao(os.path.join(saida, 'locacao.dxf'), proj, enc, pts, [e for _, en in refs_info for e in en], perim or None)
+        pl = []
+        for gs in proj['camadas'].values():
+            for k, g in gs:
+                if k in ('lin', 'pol'):
+                    pl.append(([locacao.aplicar(enc, *q) for q in g], k == 'pol'))
+        locacao_pdf.gerar(os.path.join(saida, 'locacao.pdf'), pl, pts, enc, refs_info, perim or None, cfg, avisos)
+        _previa(os.path.join(saida, 'locacao.pdf'), os.path.join(d, 'previa.jpg'))
+        json.dump(rel, open(os.path.join(saida, 'prancha_conferencias.json'), 'w'), ensure_ascii=False, indent=1)
+        return rel, enc
+    try:
+        rel, enc = await run_in_threadpool(_fazer)
+    except Exception as e:                                   # noqa: BLE001
+        raise HTTPException(500, f'Falha no encaixe: {e}')
+    if enc is None:
+        json.dump(rel, open(os.path.join(d, 'saida', 'prancha_conferencias.json'), 'w'), ensure_ascii=False, indent=1)
+    threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
+    bloqueada = bool(rel['erros'])
+    return {'job': job, 'ok': not bloqueada, 'bloqueada': bloqueada, 'previa': f'/api/previa/{job}.jpg' if enc else None,
+            'erros': rel['erros'], 'avisos': rel['avisos'], 'pendencias': rel['pendencias'], 'conferencias': rel['conferencias'],
+            'rms_mm': round(enc['rms'] * 1000, 2) if enc else None, 'max_mm': round(enc['max'] * 1000, 2) if enc else None,
+            'residuos': [dict(ref=x['ref'], residuo_mm=round(x['residuo'] * 1000, 1)) for x in enc['detalhe']] if enc else []}
 
 
 # ------------------------------------------------------------------ memorial (só depois de o profissional conferir a prancha)
@@ -346,7 +488,14 @@ async def gerar_memorial(job: str, confirmo: str = Form(''), finalidade: str = F
     return res
 
 
+def _tipo_job(d):
+    p = os.path.join(d, 'tipo.txt')
+    return open(p).read().strip() if os.path.exists(p) else 'planta'
+
+
 def _memorial_ok(d):
+    if _tipo_job(d) == 'locacao':
+        return True
     p = os.path.join(d, 'saida', 'memorial_conferencia.json')
     if not os.path.exists(p):
         return False
