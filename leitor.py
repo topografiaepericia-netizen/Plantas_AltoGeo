@@ -335,6 +335,22 @@ def ler_kml(caminho):
             if fechada and math.dist(conv[0][:2], conv[-1][:2]) < 1e-6:
                 conv = conv[:-1]
             r['linhas'].append({'nome': nome, 'camada': 'KML', 'coords': conv, 'fechada': fechada})
+    # vértices de polígonos/linhas viram pontos selecionáveis (KML do Google Earth costuma ter só o polígono)
+    usados = {p['n'] for p in r['pontos']}
+    novos = 0
+    for i, l in enumerate(r['linhas'], 1):
+        base = re.sub(r'[^A-Za-z0-9_-]+', '_', l['nome'] or f'L{i}').strip('_')[:20] or f'L{i}'
+        for j, (E, N, z) in enumerate(l['coords'], 1):
+            if any(math.dist((E, N), (p['E'], p['N'])) < 0.001 for p in r['pontos']):
+                continue
+            nome = f'{base}_V{j:02d}'
+            while nome in usados:
+                nome += "'"
+            usados.add(nome)
+            r['pontos'].append({'n': nome, 'E': E, 'N': N, 'Z': z, 'cod': 'vértice KML', 'camada': 'KML'})
+            novos += 1
+    if novos:
+        r['avisos'].append(f'{novos} vértices de linhas/polígonos do KML viraram pontos para marcar o perímetro.')
     r['avisos'].append(f'Coordenadas geográficas convertidas para SIRGAS 2000 / UTM fuso {fuso}S ({r["crs"]}).')
     r['avisos'].append('KML/KMZ serve para perímetro e localização. Altitude do Google Earth não é levantamento: '
                        'não usar para curvas de nível nem perfil.' if not usa_alt else

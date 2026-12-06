@@ -40,7 +40,7 @@ sys.path.insert(0, RAIZ)
 import leitor                                    # noqa: E402
 from motor.planialt import Prancha               # noqa: E402
 from motor import memorial, conferencia         # noqa: E402
-from motor import locacao, locacao_pdf           # noqa: E402
+from motor import locacao, locacao_pdf, kml      # noqa: E402
 from types import SimpleNamespace                # noqa: E402
 from servidor import externos as ext            # noqa: E402
 from servidor import chat                        # noqa: E402
@@ -88,6 +88,7 @@ async def _salvar(arq: UploadFile, pasta: str, nome_base: str, permitidas: set) 
     return destino
 
 
+KML_MIME, KMZ_MIME = 'application/vnd.google-earth.kml+xml', 'application/vnd.google-earth.kmz'
 ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'saida/prancha.dxf': 'application/dxf',
         'saida/prancha_conferencias.json': 'application/json', 'config.json': 'application/json',
         'saida/memorial.pdf': 'application/pdf', 'saida/dados_memorial.json': 'application/json',
@@ -95,7 +96,8 @@ ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'sai
         'chat_creditos.json': 'application/json',
         'saida/locacao.pdf': 'application/pdf', 'saida/locacao.dxf': 'application/dxf',
         'saida/pontos_locacao.csv': 'text/csv', 'saida/pontos_locacao.txt': 'text/plain',
-        'saida/memorial.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
+        'saida/memorial.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'saida/prancha.kml': KML_MIME, 'saida/prancha.kmz': KMZ_MIME, 'saida/locacao.kml': KML_MIME, 'saida/locacao.kmz': KMZ_MIME}
 
 
 def _job_dir(job: str) -> str:
@@ -290,6 +292,14 @@ def _gerar_sync(job, pasta, cfg):
     pdf, dxf, rel = pr.gerar(os.path.join(pasta, 'saida'), 'prancha')
     _previa(pdf, os.path.join(pasta, 'previa.jpg'))
     _salvar_dados_memorial(pr, os.path.join(pasta, 'saida', 'dados_memorial.json'))
+    try:                                                     # Google Earth: mesmas coordenadas da tabela analítica
+        rt = cfg.get('responsavel') or {}
+        kml.salvar(os.path.join(pasta, 'saida', 'prancha'),
+                   kml.prancha(pr.per, pr.epsg, pr.lev.get('pontos', []),
+                               titulo='Geoprancha – ' + str((cfg.get('carimbo') or {}).get('endereco') or 'prancha'),
+                               rodape=f"RT: {rt.get('nome', '')} – {rt.get('registro', '')}"))
+    except Exception as e:                                   # noqa: BLE001
+        rel['avisos'].append(f'KML/KMZ não gerado: {e}')
     for f in ('memorial.pdf', 'memorial.docx', 'memorial_conferencia.json'):    # prancha mudou: memorial tem de ser refeito
         q = os.path.join(pasta, 'saida', f)
         if os.path.exists(q):
@@ -438,13 +448,15 @@ def download(job: str, tipo: str, request: Request):
     d = _job_dir(job)
     ARQ = {'pdf': ('prancha.pdf', 'Prancha_Geoprancha.pdf', 'application/pdf'),
            'dxf': ('prancha.dxf', 'Prancha_Geoprancha.dxf', 'application/dxf'),
+           'kml': ('prancha.kml', 'Prancha_Geoprancha.kml', KML_MIME), 'kmz': ('prancha.kmz', 'Prancha_Geoprancha.kmz', KMZ_MIME),
            'memorial_pdf': ('memorial.pdf', 'Memorial_Descritivo.pdf', 'application/pdf'),
            'memorial_docx': ('memorial.docx', 'Memorial_Descritivo.docx',
                              'application/vnd.openxmlformats-officedocument.wordprocessingml.document')}
     pts_ext = 'csv' if os.path.exists(os.path.join(d, 'saida', 'pontos_locacao.csv')) else 'txt'
     ARQ.update({'loc_pdf': ('locacao.pdf', 'Locacao_de_Obra.pdf', 'application/pdf'),
                 'loc_dxf': ('locacao.dxf', 'Locacao_de_Obra.dxf', 'application/dxf'),
-                'loc_pontos': (f'pontos_locacao.{pts_ext}', f'Pontos_Locacao.{pts_ext}', 'text/plain')})
+                'loc_pontos': (f'pontos_locacao.{pts_ext}', f'Pontos_Locacao.{pts_ext}', 'text/plain'),
+                'loc_kml': ('locacao.kml', 'Locacao_de_Obra.kml', KML_MIME), 'loc_kmz': ('locacao.kmz', 'Locacao_de_Obra.kmz', KMZ_MIME)})
     if tipo not in ARQ:
         raise HTTPException(404, 'Tipo inválido.')
     rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
@@ -462,6 +474,17 @@ def download(job: str, tipo: str, request: Request):
 
 # ------------------------------------------------------------------ encaixe de projeto – locação de obra
 EXT_PROJ = {'.dxf'}
+
+
+def _epsg_loc(r, cfg):
+    """EPSG SIRGAS 2000 / UTM do levantamento: do arquivo, ou do fuso informado (ex.: '22 S')."""
+    m = re.match(r'^EPSG:(\d+)$', str(r.get('crs') or ''))
+    if m:
+        return int(m.group(1))
+    m = re.match(r'^\s*(\d{1,2})\s*([NS])', str(cfg.get('fuso') or ''), re.I)
+    if not m:
+        raise ValueError('informe o fuso UTM do levantamento')
+    return (31960 if m.group(2).upper() == 'S' else 31954) + int(m.group(1))
 
 
 @app.get('/api/locacao/formatos')
@@ -579,6 +602,14 @@ async def locacao_gerar(job: str, config: str = Form(...)):
                 if k in ('lin', 'pol'):
                     pl.append(([locacao.aplicar(enc, *q) for q in g], k == 'pol'))
         locacao_pdf.gerar(os.path.join(saida, 'locacao.pdf'), pl, pts, enc, refs_info, perim or None, cfg, avisos)
+        try:
+            rt = cfg.get('responsavel') or {}
+            kml.salvar(os.path.join(saida, 'locacao'),
+                       kml.locacao(pts, _epsg_loc(r, cfg), perim or None, pl,
+                                   titulo='Geoprancha – locação ' + str(kc.get('proprietario') or ''),
+                                   rodape=f"RT: {rt.get('nome', '')} – {rt.get('registro', '')}"))
+        except Exception as e:                               # noqa: BLE001
+            rel['avisos'].append(f'KML/KMZ não gerado: {e}')
         _previa(os.path.join(saida, 'locacao.pdf'), os.path.join(d, 'previa.jpg'))
         json.dump(rel, open(os.path.join(saida, 'prancha_conferencias.json'), 'w'), ensure_ascii=False, indent=1)
         return rel, enc
