@@ -210,7 +210,6 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 <h2>5. Saída e carimbo</h2>
 <div class="card">
   <div class="linha">
-    <label class="campo">Arquivo para a estação / controladora<select id="l_fmt"></select></label>
     <label class="campo">Tolerância do resíduo do encaixe (mm)<input id="l_tol" type="number" value="50"></label>
     <label class="campo">Tolerância de esquadro (graus)<input id="l_esq" type="number" value="0.5" step="0.1"></label>
   </div>
@@ -248,7 +247,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     <div id="locBtns2" style="display:none;margin-top:8px">
       <button id="btnLocPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Locação PDF</button>
       <button id="btnLocDxf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Locação DXF</button>
-      <button id="btnLocPts2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Pontos p/ estação</button>
+      <button id="btnLocPts2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Pontos p/ estação/RTK</button>
       <button id="btnLocKml2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">KML</button>
       <button id="btnLocKmz2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">KMZ</button>
     </div>
@@ -286,9 +285,18 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
       <p style="font-size:12px;color:#555;margin:4px 0">Confira a prévia: distâncias, azimutes, rumos, coordenadas, confrontantes, textos e layout. O memorial só é gerado depois da sua confirmação, com os mesmos números da prancha, e passa por conferência tripla automática.</p>
       <label class="campo">Finalidade do memorial<input id="m_fin" value="Para projeto arquitetônico"></label>
       <label style="display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" id="m_ok" style="margin-top:3px">
-        <span>Conferi a prancha (medidas, azimutes, rumos, coordenadas, confrontantes, textos e layout) e autorizo gerar o memorial descritivo.</span></label>
+        <span><b>Termo de responsabilidade técnica.</b> Declaro, como responsável técnico, que conferi a prancha (medidas, azimutes, rumos, coordenadas, confrontantes, textos e layout) e que assumo a responsabilidade técnica pelas peças (ART/TRT). O Geoprancha é ferramenta de apoio e não substitui a análise do profissional. Autorizo gerar o memorial descritivo.</span></label>
       <button id="btnMemorial" disabled>Gerar memorial descritivo</button>
       <div id="memRes" style="font-size:12px;margin-top:8px"></div>
+    </div>
+    <div id="locConfBox" style="display:none;margin-bottom:12px;padding:12px;border:2px solid var(--marca2);border-radius:8px;background:#f0faf5">
+      <b style="font-size:14px">Conferência do encaixe e arquivo para estação total / RTK</b>
+      <p style="font-size:12px;color:#555;margin:4px 0">1º baixe o <b>PDF</b> e o <b>DXF</b> do encaixe (e o KML para ver no Google Earth) e confira: pilares, estacas, eixos, lamelas e cantos na posição certa em relação ao meio-fio/muros, avisos de peças rotacionadas e resíduos do encaixe. 2º confirme e escolha o formato da sua estação ou controladora.</p>
+      <label style="display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" id="l_okConf" style="margin-top:3px">
+        <span><b>Termo de responsabilidade técnica.</b> Declaro, como responsável técnico, que analisei e conferi o encaixe do projeto e os arquivos gerados (PDF, DXF e pontos) antes da locação. A conferência em campo dos pontos de referência, a locação e eventuais erros dela decorrentes são de minha exclusiva responsabilidade técnica (ART/TRT). O Geoprancha é ferramenta de apoio ao cálculo e não substitui a análise do profissional.</span></label>
+      <label class="campo">Formato para importar na estação total / RTK<select id="l_fmt"></select></label>
+      <button id="l_btnPontos" class="prim" disabled style="margin-top:8px">Gerar e baixar arquivo de pontos</button>
+      <div id="l_ptsRes" style="font-size:12px;margin-top:8px"></div>
     </div>
     <div id="pagBox" style="display:none">
       <b style="font-size:14px">Pagamento por Pix – <span id="preco">R$ 67,00</span></b>
@@ -469,6 +477,7 @@ async function baixar(tipo) {
 function liberar(ok) { ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i => $(i).disabled = !ok); $('pagoBox').style.display = ok ? 'block' : 'none';
   ['btnPdf2', 'btnDxf2', 'btnKml2', 'btnKmz2', 'btnMemPdf2', 'btnMemDoc2'].forEach(i => $(i).style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'none' : '');
   $('locBtns2').style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'block' : 'none';
+  $('locConfBox').style.display = (ok && typeof modo !== 'undefined' && modo === 'locacao') ? 'block' : 'none';
   if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; $('pixBox').style.display = 'none';
     $('resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
     try { document.title = '✔ Pagamento confirmado – Geoprancha'; } catch (e) { } } }
@@ -523,7 +532,12 @@ $('btnLocPdf2').onclick = () => baixar('loc_pdf'); $('btnLocDxf2').onclick = () 
 const TIPOS_LOC = [['meio_fio', 'Meio-fio'], ['muro', 'Muro existente'], ['divisa', 'Divisa / terreno'], ['pilar', 'Pilares'], ['bloco', 'Blocos de fundação'],
   ['estaca', 'Estacas'], ['eixo', 'Eixos / gabarito'], ['lamela', 'Lamelas (diafragma)'], ['cantos', 'Cantos da edificação'], ['outro', 'Outro (não locar)']];
 let locDados = null;
-fetch(API + '/api/locacao/formatos').then(r => r.json()).then(j => { Object.entries(j).forEach(([k, v]) => { if (k === 'tipos') return; const o = document.createElement('option'); o.value = k; o.textContent = v; $('l_fmt').appendChild(o); }); }).catch(() => { });
+fetch(API + '/api/locacao/formatos').then(r => r.json()).then(j => {
+  const grupos = { txt: ['Texto (qualquer estação total ou RTK)', /^(csv|txt)_/], marca: ['Formato da marca', /^(gsi16|dat_cass)$/], cad: ['DXF (controladora ou estação com CAD próprio)', /^dxf_/] };
+  Object.values(grupos).forEach(([rot, re]) => { const g = document.createElement('optgroup'); g.label = rot;
+    Object.entries(j).forEach(([k, v]) => { if (k !== 'tipos' && re.test(k)) { const o = document.createElement('option'); o.value = k; o.textContent = v; g.appendChild(o); } });
+    $('l_fmt').appendChild(g); });
+}).catch(() => { });
 function preencherRef() {
   const tipo = document.querySelector('input[name=l_ref]:checked').value;
   [...$('l_refCam').options].forEach(o => o.selected = o.dataset.tipo === tipo);
@@ -563,10 +577,9 @@ $('l_btnGerar').onclick = async () => {
   const c2 = [...$('l_ref2Cam').selectedOptions].map(o => o.value), p2 = nomes('l_ref2Pts');
   if (c2.length && p2.length) refs.push({ nome: '2ª referência', camadas: c2, pontos: p2 });
   const v = id => $(id).value.trim() || null;
-  const cfg = { refs, mapa, formato: $('l_fmt').value, perimetro: nomes('l_perim'), tolerancia_m: (+$('l_tol').value || 50) / 1000, tol_esquadro: +$('l_esq').value || 0.5,
+  const cfg = { refs, mapa, perimetro: nomes('l_perim'), tolerancia_m: (+$('l_tol').value || 50) / 1000, tol_esquadro: +$('l_esq').value || 0.5,
     carimbo: { proprietario: v('l_prop'), endereco: v('l_end'), art: v('l_art'), data: v('l_data') }, local_linha: v('l_end') };
   cfg.responsavel = { nome: v('l_rtn'), titulo: v('l_rtt'), registro: v('l_rtr'), empresa: v('l_rte') };
-  window.locExt = $('l_fmt').value.startsWith('csv') ? 'csv' : 'txt';
   const fd = new FormData(); fd.append('config', JSON.stringify(cfg));
   $('l_btnGerar').disabled = true; $('l_info2').textContent = 'encaixando e gerando… (no plano grátis pode levar alguns minutos)';
   try {
@@ -586,7 +599,8 @@ function mostrarLoc(j) {
   $('locBtns2').style.display = 'block'; $('chatBox').style.display = 'none';
   const faltando = (j.pendencias || []).some(p => p.includes('[A PREENCHER]'));
   $('btnPagar').disabled = j.bloqueada || faltando; $('btnPagar').title = faltando ? 'Preencha os campos [A PREENCHER]' : '';
-  $('pagTxt').textContent = "A prévia acima tem marca d'água. Depois que o Pix cair, a prancha de locação (PDF e DXF) e o arquivo de pontos para a estação são liberados aqui na hora.";
+  $('pagTxt').textContent = "A prévia acima tem marca d'água. Depois que o Pix cair, o PDF e o DXF do encaixe (e KML/KMZ) são liberados para você conferir. Conferido, você escolhe o formato e baixa os pontos para a estação total ou RTK.";
+  $('btnLocPts2').style.display = 'none'; $('l_okConf').checked = false; $('l_btnPontos').disabled = true; $('l_ptsRes').textContent = '';
   $('resultado').scrollIntoView({ behavior: 'smooth' });
 }
 function chatAdd(quem, txt) { const d = document.createElement('div'); d.style.margin = '6px 0';
@@ -632,6 +646,19 @@ $('btnPdf').onclick = () => baixar('pdf');
 $('btnPdf2').onclick = () => baixar('pdf');
 $('btnDxf2').onclick = () => baixar('dxf');
 $('btnKml2').onclick = () => baixar('kml'); $('btnKmz2').onclick = () => baixar('kmz');
+$('l_okConf').onchange = () => $('l_btnPontos').disabled = !$('l_okConf').checked;
+$('l_btnPontos').onclick = async () => {
+  $('l_ptsRes').textContent = 'gerando…'; $('l_btnPontos').disabled = true;
+  try {
+    const fd = new FormData(); fd.append('confirmo', 'sim'); fd.append('termo', 'loc-2026-12-06'); fd.append('formato', $('l_fmt').value);
+    const r = await fetch(`${API}/api/locacao/pontos/${job}`, { method: 'POST', body: fd, headers: { 'x-admin-token': $('token').value } });
+    if (!r.ok) throw new Error(await erroDe(r));
+    const j = await r.json(); window.locExt = j.ext;
+    $('l_ptsRes').innerHTML = `<span class="ok">${j.pontos} pontos em ${j.formato}. Download iniciado.</span>`;
+    $('btnLocPts2').style.display = ''; baixar('loc_pontos');
+  } catch (e) { $('l_ptsRes').innerHTML = `<span style="color:#c40000">${e.message}</span>`; }
+  $('l_btnPontos').disabled = !$('l_okConf').checked;
+};
 $('btnLocKml2').onclick = () => baixar('loc_kml'); $('btnLocKmz2').onclick = () => baixar('loc_kmz');
 $('btnMemPdf').onclick = $('btnMemPdf2').onclick = () => baixar('memorial_pdf');
 $('btnMemDoc').onclick = $('btnMemDoc2').onclick = () => baixar('memorial_docx');

@@ -95,8 +95,10 @@ ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'sai
         'saida/memorial_conferencia.json': 'application/json', 'tipo.txt': 'text/plain', 'chat.json': 'application/json',
         'chat_creditos.json': 'application/json',
         'saida/locacao.pdf': 'application/pdf', 'saida/locacao.dxf': 'application/dxf',
-        'saida/pontos_locacao.csv': 'text/csv', 'saida/pontos_locacao.txt': 'text/plain',
+        'saida/pontos_locacao.csv': 'text/csv', 'saida/pontos_locacao.txt': 'text/plain', 'saida/pontos_locacao.gsi': 'text/plain',
+        'saida/pontos_locacao.dat': 'text/plain', 'saida/pontos_locacao.dxf': 'application/dxf',
         'saida/memorial.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'saida/locacao_pontos.json': 'application/json', 'saida/prancha_aceite.json': 'application/json', 'saida/locacao_conferida.json': 'application/json',
         'saida/prancha.kml': KML_MIME, 'saida/prancha.kmz': KMZ_MIME, 'saida/locacao.kml': KML_MIME, 'saida/locacao.kmz': KMZ_MIME}
 
 
@@ -452,7 +454,8 @@ def download(job: str, tipo: str, request: Request):
            'memorial_pdf': ('memorial.pdf', 'Memorial_Descritivo.pdf', 'application/pdf'),
            'memorial_docx': ('memorial.docx', 'Memorial_Descritivo.docx',
                              'application/vnd.openxmlformats-officedocument.wordprocessingml.document')}
-    pts_ext = 'csv' if os.path.exists(os.path.join(d, 'saida', 'pontos_locacao.csv')) else 'txt'
+    conf_loc = os.path.join(d, 'saida', 'locacao_conferida.json')
+    pts_ext = json.load(open(conf_loc)).get('ext', 'csv') if os.path.exists(conf_loc) else 'csv'
     ARQ.update({'loc_pdf': ('locacao.pdf', 'Locacao_de_Obra.pdf', 'application/pdf'),
                 'loc_dxf': ('locacao.dxf', 'Locacao_de_Obra.dxf', 'application/dxf'),
                 'loc_pontos': (f'pontos_locacao.{pts_ext}', f'Pontos_Locacao.{pts_ext}', 'text/plain'),
@@ -464,6 +467,8 @@ def download(job: str, tipo: str, request: Request):
         raise HTTPException(409, 'A prancha tem erros bloqueantes e não pode ser baixada.')
     if not _autorizado(request, d):
         raise HTTPException(402, 'Pagamento pendente.')
+    if tipo == 'loc_pontos' and not os.path.exists(os.path.join(d, 'saida', 'locacao_conferida.json')):
+        raise HTTPException(409, 'Confira o encaixe no PDF/DXF e aceite o termo de responsabilidade antes de baixar os pontos para a estação/RTK.')
     arq, nome, mime = ARQ[tipo]
     p = os.path.join(d, 'saida', arq)
     if not os.path.exists(p):
@@ -474,6 +479,18 @@ def download(job: str, tipo: str, request: Request):
 
 # ------------------------------------------------------------------ encaixe de projeto – locação de obra
 EXT_PROJ = {'.dxf'}
+
+
+LOC_EXTS = ('csv', 'txt', 'gsi', 'dat', 'dxf')
+TERMO_PRANCHA = ('Declaro, como responsável técnico, que conferi a prancha (medidas, azimutes, rumos, coordenadas, confrontantes, '
+                 'textos e layout) e que assumo a responsabilidade técnica pelas peças (ART/TRT). O Geoprancha é ferramenta de '
+                 'apoio e não substitui a análise do profissional.')
+TERMO_LOCACAO_VERSAO = 'loc-2026-12-06'
+TERMO_LOCACAO = ('Declaro, como responsável técnico, que analisei e conferi o encaixe do projeto e os arquivos gerados '
+                 '(PDF, DXF e pontos) antes da locação. A conferência em campo dos pontos de referência, a locação e '
+                 'eventuais erros dela decorrentes são de minha exclusiva responsabilidade técnica (ART/TRT). '
+                 'O Geoprancha é ferramenta de apoio ao cálculo e não substitui a análise do profissional.')
+LOC_POS_CONFERENCIA = tuple(f'pontos_locacao.{e}' for e in LOC_EXTS) + ('locacao_conferida.json',)
 
 
 def _epsg_loc(r, cfg):
@@ -527,6 +544,7 @@ async def locacao_gerar(job: str, config: str = Form(...)):
         raise HTTPException(400, RT_MSG)
 
     def _fazer():
+        json.dump(cfg, open(os.path.join(d, 'config.json'), 'w'), ensure_ascii=False, indent=1)
         lev = [f for f in os.listdir(d) if f.startswith('levantamento')][0]
         r = leitor.ler(os.path.join(d, lev))
         P = {}
@@ -590,11 +608,13 @@ async def locacao_gerar(job: str, config: str = Form(...)):
         rel['conferencias'].append((f"{len(pts)} pontos de locação; malha da obra a {malha:.2f}° (desvios acima de {cfg.get('tol_esquadro', 0.5)}° são avisados).").replace('.', ',').rstrip(',') + '.' if malha is not None
                                    else f'{len(pts)} pontos de locação.')
         saida = os.path.join(d, 'saida')
-        for f in ('pontos_locacao.csv', 'pontos_locacao.txt'):
+        for f in LOC_POS_CONFERENCIA:                        # encaixe refeito: a conferência anterior perde a validade
             if os.path.exists(os.path.join(saida, f)):
                 os.remove(os.path.join(saida, f))
-        ext, conteudo = locacao.arquivo_pontos(pts, cfg.get('formato', 'csv_pnezd'))
-        open(os.path.join(saida, f'pontos_locacao.{ext}'), 'w', encoding='utf-8').write(conteudo)
+                ext.apagar(f'{job}/saida/{f}')
+        # pontos guardados com precisão total; o arquivo da estação/RTK só sai depois da conferência do encaixe
+        json.dump({'pontos': [{k: p[k] for k in ('id', 'tipo', 'E', 'N', 'desc') if k in p} | ({'Z': p['Z']} if 'Z' in p else {}) for p in pts]},
+                  open(os.path.join(saida, 'locacao_pontos.json'), 'w'), ensure_ascii=False)
         locacao.dxf_locacao(os.path.join(saida, 'locacao.dxf'), proj, enc, pts, [e for _, en in refs_info for e in en], perim or None)
         pl = []
         for gs in proj['camadas'].values():
@@ -627,12 +647,52 @@ async def locacao_gerar(job: str, config: str = Form(...)):
             'residuos': [dict(ref=x['ref'], residuo_mm=round(x['residuo'] * 1000, 1)) for x in enc['detalhe']] if enc else []}
 
 
+@app.post('/api/locacao/pontos/{job}')
+def locacao_pontos(job: str, request: Request, confirmo: str = Form(''), formato: str = Form('csv_pnezd'), termo: str = Form('')):
+    """arquivo para estação total / RTK – só depois do pagamento e da conferência do encaixe (PDF/DXF)"""
+    d = _job_dir(job)
+    q = os.path.join(d, 'saida', 'locacao_pontos.json')
+    if not os.path.exists(q):
+        raise HTTPException(404, 'Gere o encaixe primeiro.')
+    if json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))['erros']:
+        raise HTTPException(409, 'O encaixe tem erros bloqueantes.')
+    if not _autorizado(request, d):
+        raise HTTPException(402, 'Pagamento pendente.')
+    if confirmo != 'sim' or termo != TERMO_LOCACAO_VERSAO:
+        raise HTTPException(400, 'Leia e aceite o termo de responsabilidade técnica: confirme que conferiu o encaixe no PDF/DXF.')
+    if formato not in locacao.FORMATOS:
+        raise HTTPException(400, 'Formato inválido.')
+    pts = json.load(open(q))['pontos']
+    saida = os.path.join(d, 'saida')
+    for e in LOC_EXTS:
+        if os.path.exists(os.path.join(saida, f'pontos_locacao.{e}')):
+            os.remove(os.path.join(saida, f'pontos_locacao.{e}'))
+    try:
+        extensao, conteudo = locacao.arquivo_pontos(pts, formato, os.path.join(saida, 'locacao.dxf'))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    open(os.path.join(saida, f'pontos_locacao.{extensao}'), 'w', encoding='utf-8', newline='').write(conteudo)
+    cfg_job = json.load(open(os.path.join(d, 'config.json'))) if os.path.exists(os.path.join(d, 'config.json')) else {}
+    aceite = {'termo_versao': TERMO_LOCACAO_VERSAO, 'termo': TERMO_LOCACAO, 'responsavel': cfg_job.get('responsavel'),
+              'ip': (request.headers.get('x-forwarded-for') or (request.client.host if request.client else '')).split(',')[0].strip(),
+              'navegador': request.headers.get('user-agent', '')[:200]}
+    json.dump({'formato': formato, 'ext': extensao, 'em': datetime.datetime.now().isoformat(timespec='seconds'), 'pontos': len(pts), 'aceite': aceite},
+              open(os.path.join(saida, 'locacao_conferida.json'), 'w'))
+    threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
+    return {'ok': True, 'ext': extensao, 'pontos': len(pts), 'formato': locacao.FORMATOS[formato][0]}
+
+
 # ------------------------------------------------------------------ memorial (só depois de o profissional conferir a prancha)
 @app.post('/api/memorial/{job}')
-async def gerar_memorial(job: str, confirmo: str = Form(''), finalidade: str = Form('')):
+async def gerar_memorial(job: str, request: Request, confirmo: str = Form(''), finalidade: str = Form('')):
     d = _job_dir(job)
     if confirmo != 'sim':
         raise HTTPException(400, 'Confirme que conferiu a prancha antes de gerar o memorial.')
+    cfg_job = json.load(open(os.path.join(d, 'config.json'))) if os.path.exists(os.path.join(d, 'config.json')) else {}
+    json.dump({'termo': TERMO_PRANCHA, 'em': datetime.datetime.now().isoformat(timespec='seconds'), 'responsavel': cfg_job.get('responsavel'),
+               'ip': (request.headers.get('x-forwarded-for') or (request.client.host if request.client else '')).split(',')[0].strip(),
+               'navegador': request.headers.get('user-agent', '')[:200]},
+              open(os.path.join(d, 'saida', 'prancha_aceite.json'), 'w'), ensure_ascii=False)
     rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
     if rel['erros']:
         raise HTTPException(409, 'A prancha tem erros bloqueantes. Corrija antes do memorial.')

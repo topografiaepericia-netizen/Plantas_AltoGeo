@@ -16,6 +16,8 @@ import math
 import re
 from collections import Counter, defaultdict
 
+import io
+import unicodedata
 import ezdxf
 import numpy as np
 from shapely.geometry import LineString, MultiLineString, Point, Polygon
@@ -375,17 +377,123 @@ def aplicar(enc, x, y):
 
 
 # ================================================================== exportação
+def _d(p, sep):
+    """descrição sem o separador do arquivo (evita coluna quebrada na controladora)"""
+    t = str(p.get('desc') or '').replace(sep, ' ').replace('\t', ' ').strip()
+    t = unicodedata.normalize('NFKD', t).encode('ascii', 'ignore').decode()   # controladoras antigas não aceitam acento
+    return t.replace(' ', '_') if sep == ' ' else t
+
+
+def _z(p):
+    z = p.get('Z')
+    return f'{float(z):.3f}' if z not in (None, '') else '0.000'
+
+
+def _linha(ordem, sep):
+    def f(p):
+        v = {'P': str(p['id']), 'N': f"{p['N']:.3f}", 'E': f"{p['E']:.3f}", 'Z': _z(p), 'D': _d(p, sep)}
+        return sep.join(v[c] for c in ordem)
+    return f
+
+
+TAB, PV = '\t', ';'
+# chave: (rótulo, extensão, função da linha | None para formatos especiais, cabeçalho | None)
 FORMATOS = {
-    'csv_pnezd': ('CSV – Ponto, N, E, Z, Descrição (vírgula)', 'csv', lambda p: f"{p['id']},{p['N']:.3f},{p['E']:.3f},{p['Z']},{p['desc']}"),
-    'csv_penzd': ('CSV – Ponto, E, N, Z, Descrição (vírgula)', 'csv', lambda p: f"{p['id']},{p['E']:.3f},{p['N']:.3f},{p['Z']},{p['desc']}"),
-    'txt_penzd_pv': ('TXT – Ponto; E; N; Z; Descrição (ponto e vírgula)', 'txt', lambda p: f"{p['id']};{p['E']:.3f};{p['N']:.3f};{p['Z']};{p['desc']}"),
-    'txt_pnezd_esp': ('TXT – Ponto N E Z Descrição (espaço)', 'txt', lambda p: f"{p['id']} {p['N']:.3f} {p['E']:.3f} {p['Z']} {p['desc'].replace(' ', '_')}"),
+    # --- texto genérico: importação em qualquer controladora (estação total e RTK)
+    'csv_pnezd': ('CSV – Ponto, N, E, Z, Descrição (vírgula)', 'csv', _linha('PNEZD', ','), None),
+    'csv_penzd': ('CSV – Ponto, E, N, Z, Descrição (vírgula)', 'csv', _linha('PENZD', ','), None),
+    'csv_pnezd_cab': ('CSV com cabeçalho – Ponto, N, E, Z, Descrição', 'csv', _linha('PNEZD', ','), 'Ponto,N,E,Z,Descricao'),
+    'csv_penzd_cab': ('CSV com cabeçalho – Ponto, E, N, Z, Descrição', 'csv', _linha('PENZD', ','), 'Ponto,E,N,Z,Descricao'),
+    'csv_pne': ('CSV – Ponto, N, E (sem cota)', 'csv', _linha('PNE', ','), None),
+    'csv_pen': ('CSV – Ponto, E, N (sem cota)', 'csv', _linha('PEN', ','), None),
+    'txt_pnezd_pv': ('TXT – Ponto; N; E; Z; Descrição (ponto e vírgula)', 'txt', _linha('PNEZD', PV), None),
+    'txt_penzd_pv': ('TXT – Ponto; E; N; Z; Descrição (ponto e vírgula)', 'txt', _linha('PENZD', PV), None),
+    'txt_pnezd_esp': ('TXT – Ponto N E Z Descrição (espaço)', 'txt', _linha('PNEZD', ' '), None),
+    'txt_penzd_esp': ('TXT – Ponto E N Z Descrição (espaço)', 'txt', _linha('PENZD', ' '), None),
+    'txt_pnezd_tab': ('TXT – Ponto N E Z Descrição (tabulação)', 'txt', _linha('PNEZD', TAB), None),
+    'txt_penzd_tab': ('TXT – Ponto E N Z Descrição (tabulação)', 'txt', _linha('PENZD', TAB), None),
+    # --- formatos de marca
+    'gsi16': ('GSI-16 – Leica / GeoMax (estação total)', 'gsi', None, None),
+    'dat_cass': ('DAT – Ponto, Código, E, N, Z (formato CASS: South, Kolida, Ruide e similares)', 'dat', _linha('PDENZ', ','), None),
+    'dxf_pontos': ('DXF só com os pontos (controladoras que importam DXF)', 'dxf', None, None),
+    # --- estações e controladoras com CAD próprio: desenho completo (projeto encaixado + pontos + nomes)
+    'dxf_cad': ('DXF completo p/ estação com CAD próprio – versão 2010', 'dxf', None, None),
+    'dxf_cad_r12': ('DXF completo p/ estação com CAD próprio – versão R12 (mais compatível)', 'dxf', None, None),
 }
 
 
-def arquivo_pontos(pts, fmt):
-    nome, ext, f = FORMATOS[fmt]
-    return ext, '\n'.join(f(dict(p, Z=p.get('Z', '0.000'))) for p in pts) + '\n'
+def _gsi16(pts):
+    """GSI-16: WI 11 = nº do ponto; 81/82/83 = E/N/H em mm (unidade 0 = metro, 3 casas)"""
+    def w(wi, v):
+        mm = int(round(float(v) * 1000))
+        return f"{wi}..00{'-' if mm < 0 else '+'}{abs(mm):016d} "
+    linhas = []
+    for i, p in enumerate(pts, 1):
+        pid = str(p['id'])
+        if len(pid) > 16:
+            raise ValueError(f'GSI-16 aceita nome de ponto com até 16 caracteres: {pid}')
+        linhas.append(f"*11{i % 10000:04d}+{pid:0>16} " + w('81', p['E']) + w('82', p['N']) + w('83', _z(p)))
+    return '\r\n'.join(linhas) + '\r\n'
+
+
+def _dxf_pontos(pts):
+    doc = ezdxf.new('R2010')
+    doc.header['$INSUNITS'] = 6
+    doc.header['$PDMODE'] = 3
+    msp = doc.modelspace()
+    doc.layers.add('LOC_PONTOS', color=1)
+    doc.layers.add('LOC_NOMES', color=7)
+    for p in pts:
+        z = float(_z(p))
+        msp.add_point((p['E'], p['N'], z), dxfattribs={'layer': 'LOC_PONTOS'})
+        msp.add_text(str(p['id']), height=0.15, dxfattribs={'layer': 'LOC_NOMES', 'insert': (p['E'] + 0.05, p['N'] + 0.05, z)})
+    buf = io.StringIO()
+    doc.write(buf)
+    return buf.getvalue()
+
+
+def dxf_r12(caminho_origem):
+    """converte o DXF da locação para R12 (AC1009), aceito pela maioria das estações com CAD próprio"""
+    src = ezdxf.readfile(caminho_origem)
+    doc = ezdxf.new('R12')
+    msp = doc.modelspace()
+    for lay in src.layers:
+        if lay.dxf.name not in doc.layers:
+            doc.layers.add(lay.dxf.name, color=lay.color)
+    for e in src.modelspace():
+        at = {'layer': e.dxf.layer}
+        t = e.dxftype()
+        if t == 'LWPOLYLINE':
+            msp.add_polyline2d([(x, y) for x, y, *_ in e.get_points()], close=e.closed, dxfattribs=at)
+        elif t == 'LINE':
+            msp.add_line(e.dxf.start, e.dxf.end, dxfattribs=at)
+        elif t == 'CIRCLE':
+            msp.add_circle(e.dxf.center, e.dxf.radius, dxfattribs=at)
+        elif t == 'POINT':
+            msp.add_point(e.dxf.location, dxfattribs=at)
+        elif t in ('TEXT', 'MTEXT'):
+            txt = e.dxf.text if t == 'TEXT' else e.plain_text()
+            alt = e.dxf.get('height', 0.15) if t == 'TEXT' else e.dxf.get('char_height', 0.15)
+            msp.add_text(txt, height=alt or 0.15,
+                         dxfattribs=at | {'insert': e.dxf.insert})
+    buf = io.StringIO()
+    doc.write(buf)
+    return buf.getvalue()
+
+
+def arquivo_pontos(pts, fmt, dxf_completo=None):
+    """devolve (extensão, conteúdo texto) no formato escolhido; coordenadas com 3 casas (mm)"""
+    nome, ext, f, cab = FORMATOS[fmt]
+    if fmt == 'dxf_cad':
+        return ext, open(dxf_completo, encoding='utf-8', errors='replace').read()
+    if fmt == 'dxf_cad_r12':
+        return ext, dxf_r12(dxf_completo)
+    if fmt == 'gsi16':
+        return ext, _gsi16(pts)
+    if fmt == 'dxf_pontos':
+        return ext, _dxf_pontos(pts)
+    corpo = '\n'.join(f(p) for p in pts) + '\n'
+    return ext, (cab + '\n' if cab else '') + corpo
 
 
 def dxf_locacao(caminho, proj, enc, pts, refs_campo, perimetro=None):

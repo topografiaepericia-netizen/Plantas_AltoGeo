@@ -99,7 +99,8 @@ def gerar(caminho, proj_linhas, pts, enc, refs_info, perimetro, cfg, avisos):
         q = _quadro(fig, RC0, 10 + 2 + 52, 105, 230 - 62 - 58 - 46 - 15 - 52 + 0 if False else 41, 'NOTAS')
         _linhas(q, 2, 33, ['Coordenadas dos pontos na tabela anexa (folhas seguintes) e no arquivo da estação.',
                            'Pilares/blocos: centro + pontos médios das faces (A–B eixo maior, C–D eixo menor). Rotacionados: locar pela linha de referência própria.',
-                           'Conferir o encaixe em campo nos pontos de referência antes de locar (resíduos acima).'], 101, fs=5.2, passo=2.7)
+                           'Conferir o encaixe em campo nos pontos de referência antes de locar (resíduos acima).',
+                           'A análise, a conferência dos arquivos e a locação em campo são de responsabilidade do Responsável Técnico (ART/TRT).'], 101, fs=5.2, passo=2.7)
         k = _quadro(fig, RC0, 12, 105, 50, None)
         rt = cfg.get('responsavel')
         if rt:
