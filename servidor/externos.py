@@ -148,7 +148,8 @@ def diagnostico():
     d = {'asaas_configurado': asaas_ativo(), 'asaas_ambiente': os.environ.get('ASAAS_AMBIENTE', 'sandbox'),
          'webhook_token_configurado': bool(os.environ.get('ASAAS_WEBHOOK_TOKEN')),
          'armazenamento_configurado': armazem_ativo(), 'preco': preco(),
-         'aviso_venda_configurado': bool(os.environ.get('NTFY_TOPIC'))}
+         'aviso_venda_configurado': bool(os.environ.get('NTFY_TOPIC')),
+         'chat_ia_configurado': bool(os.environ.get('ANTHROPIC_API_KEY'))}
     if asaas_ativo():
         chave = os.environ['ASAAS_API_KEY'].strip()
         d['chave_formato_asaas'] = chave.startswith('$aact_')
@@ -184,3 +185,13 @@ def avisar_venda(titulo, texto):
         return st == 200
     except Exception:                                # noqa: BLE001
         return False
+
+
+def apagar(chave):
+    if not armazem_ativo():
+        return
+    try:
+        url, h = _sb()
+        _req('DELETE', f'{url}/storage/v1/object/{BUCKET}', dict(h, **{'Content-Type': 'application/json'}), dados={'prefixes': [chave]}, timeout=20)
+    except Exception:                                # noqa: BLE001
+        pass

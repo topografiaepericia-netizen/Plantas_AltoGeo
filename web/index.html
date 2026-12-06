@@ -240,6 +240,12 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
       <button id="btnLocPts2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Pontos p/ estação</button>
     </div>
   </div>
+<div id="chatBox" class="card" style="margin-bottom:12px">
+  <b style="font-size:14px">Chat técnico – peça ajustes ou análises da prancha</b>
+  <div id="chatLog" style="max-height:260px;overflow:auto;font-size:13px;margin:8px 0;padding:8px;background:#f7f9fb;border-radius:6px"><div style="color:#777">Ex.: "o confrontante do lado V02–V03 é Maria Souza, CPF 000.000.000-00", "muda a escala para 1:200", "analisa os avisos de cota", "exclui o ponto V68 do MDT".</div></div>
+  <div class="linha"><textarea id="chatIn" rows="2" style="flex:1" placeholder="Escreva o comando…"></textarea><button id="chatEnviar">Enviar</button></div>
+  <span id="chatInfo" style="font-size:12px;color:#777"></span>
+</div>
 <div class="res">
   <div><img id="imgPrevia" alt="Prévia da prancha"></div>
   <div class="card">
@@ -417,7 +423,7 @@ function mostrar(j) {
   lista('lErros', j.erros); lista('lAvisos', j.avisos); lista('lPend', j.pendencias); lista('lConf', j.conferencias);
   pararPolling(); liberar(false); $('pixBox').style.display = 'none'; $('pagBox').style.display = 'none';
   $('memRes').innerHTML = ''; $('m_ok').checked = false; $('btnMemorial').disabled = true;
-  $('memBox').style.display = j.bloqueada ? 'none' : 'block';
+  $('memBox').style.display = j.bloqueada ? 'none' : 'block'; $('chatBox').style.display = 'block';
   $('pagTxt').textContent = "A prévia acima tem marca d'água. Depois que o Pix cair, a planta (PDF e DXF) e o memorial descritivo (PDF e Word) sem marca d'água são liberados aqui na hora.";
   const faltando = (j.pendencias || []).some(p => p.includes('[A PREENCHER]'));
   $('btnPagar').disabled = j.bloqueada || faltando;
@@ -549,12 +555,27 @@ function mostrarLoc(j) {
   lista('lErros', j.erros); lista('lAvisos', j.avisos); lista('lPend', j.pendencias); lista('lConf', j.conferencias.concat((j.residuos || []).map(x => `Resíduo ${x.ref}: ${x.residuo_mm.toLocaleString('pt-BR')} mm`)));
   pararPolling(); liberar(false); $('pixBox').style.display = 'none'; $('memBox').style.display = 'none';
   $('pagBox').style.display = j.bloqueada ? 'none' : 'block'; $('btnPagar').disabled = j.bloqueada;
-  $('locBtns2').style.display = 'block';
+  $('locBtns2').style.display = 'block'; $('chatBox').style.display = 'none';
   const faltando = (j.pendencias || []).some(p => p.includes('[A PREENCHER]'));
   $('btnPagar').disabled = j.bloqueada || faltando; $('btnPagar').title = faltando ? 'Preencha os campos [A PREENCHER]' : '';
   $('pagTxt').textContent = "A prévia acima tem marca d'água. Depois que o Pix cair, a prancha de locação (PDF e DXF) e o arquivo de pontos para a estação são liberados aqui na hora.";
   $('resultado').scrollIntoView({ behavior: 'smooth' });
 }
+function chatAdd(quem, txt) { const d = document.createElement('div'); d.style.margin = '6px 0';
+  d.innerHTML = `<b style="color:${quem === 'Você' ? '#3E5A75' : '#1e7e34'}">${quem}:</b> ` + txt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>');
+  $('chatLog').appendChild(d); $('chatLog').scrollTop = $('chatLog').scrollHeight; }
+$('chatEnviar').onclick = async () => {
+  const m = $('chatIn').value.trim(); if (!m || !job) return;
+  chatAdd('Você', m); $('chatIn').value = ''; $('chatEnviar').disabled = true; $('chatInfo').textContent = 'analisando… (se houver ajuste, a prancha é refeita – pode levar alguns minutos)';
+  try {
+    const fd = new FormData(); fd.append('mensagem', m);
+    const r = await fetch(`${API}/api/chat/${job}`, { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r));
+    const j = await r.json(); chatAdd('Assistente', j.resposta || '(sem resposta)');
+    if (j.resultado) { mostrar(j.resultado); chatAdd('Sistema', 'Prancha refeita. Se já tinha gerado o memorial, confira a prancha e gere de novo.'); }
+  } catch (e) { chatAdd('Sistema', e.message); }
+  $('chatEnviar').disabled = false; $('chatInfo').textContent = '';
+};
+$('chatIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chatEnviar').click(); } };
 $('btnPdf').onclick = () => baixar('pdf');
 $('btnPdf2').onclick = () => baixar('pdf');
 $('btnDxf2').onclick = () => baixar('dxf');

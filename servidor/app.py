@@ -43,6 +43,7 @@ from motor import memorial, conferencia         # noqa: E402
 from motor import locacao, locacao_pdf           # noqa: E402
 from types import SimpleNamespace                # noqa: E402
 from servidor import externos as ext            # noqa: E402
+from servidor import chat                        # noqa: E402
 import datetime                                  # noqa: E402
 import threading                                 # noqa: E402
 
@@ -89,7 +90,7 @@ async def _salvar(arq: UploadFile, pasta: str, nome_base: str, permitidas: set) 
 ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'saida/prancha.dxf': 'application/dxf',
         'saida/prancha_conferencias.json': 'application/json', 'config.json': 'application/json',
         'saida/memorial.pdf': 'application/pdf', 'saida/dados_memorial.json': 'application/json',
-        'saida/memorial_conferencia.json': 'application/json', 'tipo.txt': 'text/plain',
+        'saida/memorial_conferencia.json': 'application/json', 'tipo.txt': 'text/plain', 'chat.json': 'application/json',
         'saida/locacao.pdf': 'application/pdf', 'saida/locacao.dxf': 'application/dxf',
         'saida/pontos_locacao.csv': 'text/csv', 'saida/pontos_locacao.txt': 'text/plain',
         'saida/memorial.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
@@ -265,20 +266,65 @@ def _carregar_dados_memorial(caminho):
     return SimpleNamespace(**d)
 
 
-async def _gerar_job(job, pasta, cfg):
+def _gerar_sync(job, pasta, cfg):
+    """gera a prancha (bloqueante). Devolve (rel, resposta)."""
     json.dump(cfg, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
-    try:
-        pr = Prancha(cfg, pasta)
-        pdf, dxf, rel = await run_in_threadpool(pr.gerar, os.path.join(pasta, 'saida'), 'prancha')
-        await run_in_threadpool(_previa, pdf, os.path.join(pasta, 'previa.jpg'))
-        _salvar_dados_memorial(pr, os.path.join(pasta, 'saida', 'dados_memorial.json'))
-    except Exception as e:                                   # noqa: BLE001
-        return JSONResponse({'job': job, 'ok': False, 'erro': f'Falha ao gerar a prancha: {e}'}, status_code=422)
+    pr = Prancha(cfg, pasta)
+    pdf, dxf, rel = pr.gerar(os.path.join(pasta, 'saida'), 'prancha')
+    _previa(pdf, os.path.join(pasta, 'previa.jpg'))
+    _salvar_dados_memorial(pr, os.path.join(pasta, 'saida', 'dados_memorial.json'))
+    for f in ('memorial.pdf', 'memorial.docx', 'memorial_conferencia.json'):    # prancha mudou: memorial tem de ser refeito
+        q = os.path.join(pasta, 'saida', f)
+        if os.path.exists(q):
+            os.remove(q)
+            ext.apagar(f'{job}/saida/{f}') if hasattr(ext, 'apagar') else None
     threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
     bloqueada = bool(rel['erros'])
-    return {'job': job, 'ok': not bloqueada, 'bloqueada': bloqueada, 'previa': f'/api/previa/{job}.jpg',
-            'area_m2': round(pr.per['area'], 4), 'perimetro_m': round(pr.per['perimetro'], 4), 'escala': pr.esc,
-            'erros': rel['erros'], 'avisos': rel['avisos'], 'pendencias': rel['pendencias'], 'conferencias': rel['conferencias']}
+    return rel, {'job': job, 'ok': not bloqueada, 'bloqueada': bloqueada, 'previa': f'/api/previa/{job}.jpg',
+                 'area_m2': round(pr.per['area'], 4), 'perimetro_m': round(pr.per['perimetro'], 4), 'escala': pr.esc,
+                 'erros': rel['erros'], 'avisos': rel['avisos'], 'pendencias': rel['pendencias'], 'conferencias': rel['conferencias']}
+
+
+async def _gerar_job(job, pasta, cfg):
+    try:
+        _, resp = await run_in_threadpool(_gerar_sync, job, pasta, cfg)
+    except Exception as e:                                   # noqa: BLE001
+        return JSONResponse({'job': job, 'ok': False, 'erro': f'Falha ao gerar a prancha: {e}'}, status_code=422)
+    return resp
+
+
+# ------------------------------------------------------------------ chat de comandos (IA)
+@app.post('/api/chat/{job}')
+async def chat_prancha(job: str, mensagem: str = Form(...)):
+    d = _job_dir(job)
+    if _tipo_job(d) == 'locacao':
+        raise HTTPException(400, 'O chat ainda não está disponível para a locação de obra.')
+    if not chat.ativo():
+        raise HTTPException(503, 'Chat ainda não configurado no servidor.')
+    msg = mensagem.strip()[:2000]
+    if not msg:
+        raise HTTPException(400, 'Escreva o comando.')
+    hp = os.path.join(d, 'chat.json')
+    hist = json.load(open(hp)) if os.path.exists(hp) else []
+    if sum(1 for m in hist if m['role'] == 'user' and isinstance(m['content'], str)) >= chat.MAX_MSG_POR_TRABALHO:
+        raise HTTPException(429, 'Limite de mensagens deste trabalho atingido.')
+    cfg = json.load(open(os.path.join(d, 'config.json')))
+    rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
+    dm = json.load(open(os.path.join(d, 'saida', 'dados_memorial.json')))
+    lados = [dict(de=l['v'], para=l['to'], dist=round(l['dist'], 2), az=round(l['az'], 6), confrontante=l.get('conf'), doc=l.get('conf_doc'))
+             for l in dm['per']['lados']] + [{'area_m2': round(dm['per']['area'], 2), 'perimetro_m': round(dm['per']['perimetro'], 2)}]
+
+    def _fazer():
+        return chat.conversar(hist, msg, cfg, rel, lados, lambda c: _gerar_sync(job, d, c))
+    try:
+        texto, hist2, cfg2, resultado = await run_in_threadpool(_fazer)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    json.dump(hist2, open(hp, 'w'), ensure_ascii=False)
+    if cfg2 != cfg and resultado is None:                    # alterou mas não refez: grava a config para a próxima
+        json.dump(cfg2, open(os.path.join(d, 'config.json'), 'w'), ensure_ascii=False, indent=1)
+    threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
+    return {'resposta': texto, 'resultado': resultado}
 
 
 @app.get('/api/previa/{job}.jpg')

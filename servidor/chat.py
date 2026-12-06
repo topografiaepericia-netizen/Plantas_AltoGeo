@@ -1,0 +1,147 @@
+"""Chat de comandos da prancha – Gerador de Plantas ALTO GEO.
+
+O profissional escreve em texto livre ("muda a escala para 1:200", "o confrontante do lado 3 é Fulano") e o
+assistente (Claude, pela API) age como engenheiro agrimensor perito: analisa a prancha, pergunta o que faltar e
+aplica os ajustes pela configuração. Ele NÃO mexe em coordenadas de campo e nunca inventa dado.
+Depois de cada ajuste a prancha é refeita pelo motor (com todas as conferências) e mostrada na tela.
+
+Variáveis de ambiente: ANTHROPIC_API_KEY (secreta), ANTHROPIC_MODEL (opcional, padrão claude-sonnet-5-5).
+"""
+import copy
+import json
+import os
+import urllib.error
+import urllib.request
+
+API = 'https://api.anthropic.com/v1/messages'
+MAX_MSG_POR_TRABALHO = 40
+MAX_VOLTAS = 6
+
+# campos que o chat pode alterar (caminho com pontos; índice numérico para listas)
+PERMITIDOS = ('carimbo.', 'confrontantes.', 'levantamento_info.', 'recuo.', 'esquina.rua', 'secao.', 'responsavel.',
+              'escala', 'equidistancia', 'mestra', 'titulo', 'local_linha', 'normas', 'notas_extra', 'rn', 'dreno', 'dreno_nome',
+              'finalidade_memorial', 'carimbo_titulo', 'carimbo_subtitulo', 'excluir_mdt', 'perimetro')
+
+SISTEMA = """Você é o assistente técnico do Gerador de Plantas da ALTO GEO: um engenheiro agrimensor perito, de excelência,
+atento a cada detalhe de norma, número e layout. Fala português do Brasil, técnico e objetivo, sem enrolação.
+
+Regras invioláveis:
+- NUNCA invente, deduza, arredonde ou "padronize" dados: nomes, CPF/CNPJ, matrículas, CNS, ART/TRT, datas, medidas, larguras.
+  Se faltar um dado, pergunte (uma pergunta de cada vez).
+- NUNCA altere coordenadas de campo. O perímetro só pode ser mudado escolhendo outros pontos JÁ levantados, e só se o profissional pedir.
+- Pontos com código "divisa" no meio do terreno não são muro. Não desenhe o que não foi levantado.
+- O memorial descritivo usa sempre os números da prancha; só é gerado depois que o profissional confere a prancha.
+- Quando o profissional pedir uma mudança, use a ferramenta alterar_config com os campos exatos e depois chame refazer_prancha.
+  Depois, diga em 1–3 frases o que mudou e o resultado das conferências (erros que bloqueiam, avisos importantes).
+- Se o pedido for análise, responda com base nos dados da prancha (números, erros, avisos, conferências) e aponte riscos técnicos.
+- Se o pedido não puder ser feito pelo sistema (ex.: mover um texto específico na folha), diga claramente que ainda não é possível.
+
+Campos configuráveis (caminho → significado):
+carimbo.proprietario, carimbo.proprietario_doc, carimbo.endereco, carimbo.municipio, carimbo.matricula, carimbo.cns,
+carimbo.inscricao, carimbo.art, carimbo.data, carimbo.data_levantamento;
+confrontantes.N.nome / confrontantes.N.doc (N = índice do lado, 0 = V01–V02);
+levantamento_info.metodo / .data / .base / .precisao / .datum_vertical;
+recuo.dist_eixo / recuo.afastamento / recuo.fonte; esquina.rua; secao.testada_frac / secao.fundos_frac (posição da seção A-A, 0 a 1);
+responsavel.nome / .titulo / .registro / .empresa / .contato (RT que assina; vazio = ALTO GEO);
+escala (ex.: 250), equidistancia (m), mestra (m), titulo, local_linha, normas, notas_extra (lista de textos), rn, dreno, dreno_nome,
+finalidade_memorial, excluir_mdt (lista de pontos fora do MDT), perimetro (lista de pontos em sentido horário a partir da frente)."""
+
+FERRAMENTAS = [
+    {'name': 'alterar_config', 'description': 'Altera campos da configuração da prancha. Só os campos listados no sistema. Não altera coordenadas.',
+     'input_schema': {'type': 'object', 'properties': {'alteracoes': {'type': 'array', 'items': {'type': 'object', 'properties': {
+         'campo': {'type': 'string', 'description': 'caminho com pontos, ex.: carimbo.proprietario ou confrontantes.2.nome'},
+         'valor': {'description': 'novo valor (texto, número ou lista)'}}, 'required': ['campo', 'valor']}}}, 'required': ['alteracoes']}},
+    {'name': 'refazer_prancha', 'description': 'Refaz a prancha com a configuração atual, roda todas as conferências e devolve o resultado.',
+     'input_schema': {'type': 'object', 'properties': {}}},
+]
+
+
+def ativo():
+    return bool(os.environ.get('ANTHROPIC_API_KEY'))
+
+
+def _chamar(mensagens, contexto):
+    corpo = {'model': os.environ.get('ANTHROPIC_MODEL', 'claude-sonnet-5-5'), 'max_tokens': 1500,
+             'system': SISTEMA + '\n\nDADOS ATUAIS DA PRANCHA (JSON):\n' + contexto, 'tools': FERRAMENTAS, 'messages': mensagens}
+    req = urllib.request.Request(API, data=json.dumps(corpo).encode(), method='POST', headers={
+        'x-api-key': os.environ['ANTHROPIC_API_KEY'].strip(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f'IA indisponível ({e.code}): {e.read()[:300].decode("utf-8", "ignore")}')
+
+
+def aplicar(cfg, alteracoes):
+    """aplica alterações permitidas; devolve (cfg novo, lista de mensagens)"""
+    novo = copy.deepcopy(cfg)
+    msgs = []
+    for a in alteracoes:
+        campo, valor = str(a.get('campo', '')).strip(), a.get('valor')
+        if campo == 'escala' and valor not in (100, 200, 250, 500, 750, 1000, 1500, 2000, 2500, 5000):
+            msgs.append('Escala fora da série padrão (100, 200, 250, 500, 750, 1000, 1500, 2000, 2500, 5000).')
+            continue
+        if not any(campo == p.rstrip('.') or campo.startswith(p) for p in PERMITIDOS):
+            msgs.append(f'Campo não permitido: {campo}')
+            continue
+        partes = campo.split('.')
+        alvo = novo
+        ok = True
+        for i, p in enumerate(partes[:-1]):
+            prox = partes[i + 1]
+            if isinstance(alvo, list):
+                k = int(p)
+                while len(alvo) <= k:
+                    alvo.append({})
+                alvo = alvo[k]
+            else:
+                if p not in alvo or alvo[p] is None:
+                    alvo[p] = [] if prox.isdigit() else {}
+                alvo = alvo[p]
+        ult = partes[-1]
+        try:
+            if isinstance(alvo, list):
+                k = int(ult)
+                while len(alvo) <= k:
+                    alvo.append(None)
+                alvo[k] = valor
+            else:
+                alvo[ult] = valor
+        except Exception:                            # noqa: BLE001
+            ok = False
+        msgs.append(f"{campo} = {json.dumps(valor, ensure_ascii=False)}" if ok else f'Não foi possível alterar {campo}')
+    return novo, msgs
+
+
+def contexto(cfg, rel, lados):
+    c = {k: v for k, v in cfg.items() if k not in ('via', 'situacao_img', 'levantamento', 'saida', 'nome')}
+    return json.dumps({'config': c, 'conferencias': rel, 'lados': lados}, ensure_ascii=False, default=str)[:60000]
+
+
+def conversar(historico, mensagem, cfg, rel, lados, refazer):
+    """historico: lista de mensagens da API; refazer(cfg) -> (rel, resultado). Devolve (texto, historico, cfg, resultado|None)."""
+    msgs = historico + [{'role': 'user', 'content': mensagem}]
+    resultado = None
+    for _ in range(MAX_VOLTAS):
+        r = _chamar(msgs, contexto(cfg, rel, lados))
+        msgs.append({'role': 'assistant', 'content': r['content']})
+        usos = [b for b in r['content'] if b.get('type') == 'tool_use']
+        if not usos:
+            texto = '\n'.join(b.get('text', '') for b in r['content'] if b.get('type') == 'text').strip()
+            return texto, msgs, cfg, resultado
+        res = []
+        for u in usos:
+            if u['name'] == 'alterar_config':
+                cfg, m = aplicar(cfg, u['input'].get('alteracoes', []))
+                res.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': 'Aplicado: ' + '; '.join(m)})
+            elif u['name'] == 'refazer_prancha':
+                try:
+                    rel, resultado = refazer(cfg)
+                    resumo = {k: rel.get(k) for k in ('erros', 'avisos', 'pendencias', 'conferencias')}
+                    res.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': json.dumps(resumo, ensure_ascii=False)[:8000]})
+                except Exception as e:               # noqa: BLE001
+                    res.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': f'Falha ao refazer: {e}', 'is_error': True})
+            else:
+                res.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': 'Ferramenta desconhecida', 'is_error': True})
+        msgs.append({'role': 'user', 'content': res})
+    return 'Parei aqui para não exceder o limite de passos. Confira a prancha e me diga o próximo ajuste.', msgs, cfg, resultado
