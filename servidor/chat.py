@@ -1,4 +1,4 @@
-"""Chat de comandos da prancha – Gerador de Plantas ALTO GEO.
+"""Chat de comandos da prancha – Geoprancha.
 
 O profissional escreve em texto livre ("muda a escala para 1:200", "o confrontante do lado 3 é Fulano") e o
 assistente (Claude, pela API) age como engenheiro agrimensor perito: analisa a prancha, pergunta o que faltar e
@@ -21,7 +21,7 @@ PERMITIDOS = ('carimbo.', 'confrontantes.', 'levantamento_info.', 'recuo.', 'esq
               'escala', 'equidistancia', 'mestra', 'titulo', 'local_linha', 'normas', 'notas_extra', 'rn', 'dreno', 'dreno_nome',
               'finalidade_memorial', 'carimbo_titulo', 'carimbo_subtitulo', 'excluir_mdt', 'perimetro')
 
-SISTEMA = """Você é o assistente técnico do Gerador de Plantas da ALTO GEO: um engenheiro agrimensor perito, de excelência,
+SISTEMA = """Você é o assistente técnico do Geoprancha: um engenheiro agrimensor perito, de excelência,
 atento a cada detalhe de norma, número e layout. Fala português do Brasil, técnico e objetivo, sem enrolação.
 
 Regras invioláveis:
@@ -41,7 +41,7 @@ carimbo.inscricao, carimbo.art, carimbo.data, carimbo.data_levantamento;
 confrontantes.N.nome / confrontantes.N.doc (N = índice do lado, 0 = V01–V02);
 levantamento_info.metodo / .data / .base / .precisao / .datum_vertical;
 recuo.dist_eixo / recuo.afastamento / recuo.fonte; esquina.rua; secao.testada_frac / secao.fundos_frac (posição da seção A-A, 0 a 1);
-responsavel.nome / .titulo / .registro / .empresa / .contato (RT que assina; vazio = ALTO GEO);
+responsavel.nome / .titulo / .registro / .empresa / .contato (RT que assina; nome, título e registro são obrigatórios e nunca podem ficar vazios);
 escala (ex.: 250), equidistancia (m), mestra (m), titulo, local_linha, normas, notas_extra (lista de textos), rn, dreno, dreno_nome,
 finalidade_memorial, excluir_mdt (lista de pontos fora do MDT), perimetro (lista de pontos em sentido horário a partir da frente)."""
 

@@ -3,40 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ALTO GEO – Gerador de Plantas Topográficas</title>
+<title>Geoprancha – plantas e memoriais topográficos</title>
 <meta name="robots" content="noindex">
-<link rel="icon" href="assets/logo_alto_geo.svg">
+<link rel="icon" href="assets/geoprancha_icone.svg">
+<meta name="theme-color" content="#0B4D3B">
 <style>
-:root{--esc:#2E2E2E;--lin:#e2e2e2;--fundo:#f4f4f2;--ver:#c40000;--azul:#1F3FBF;--ok:#1d7a3a;--r:10px}
+@font-face{font-family:Manrope;font-weight:300;font-display:swap;src:url(assets/fonts/manrope-300.woff2) format('woff2')}
+@font-face{font-family:Manrope;font-weight:400;font-display:swap;src:url(assets/fonts/manrope-400.woff2) format('woff2')}
+@font-face{font-family:Manrope;font-weight:800;font-display:swap;src:url(assets/fonts/manrope-800.woff2) format('woff2')}
+:root{--esc:#1d2b26;--marca:#0B4D3B;--marca2:#1FA67A;--claro:#3DDC97;--coral:#FF7A59;--lin:#e2e8e5;--fundo:#f4f7f5;--ver:#c40000;--azul:#1F3FBF;--ok:#1d7a3a;--r:10px}
 *{box-sizing:border-box}
-body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--fundo);color:var(--esc);font-size:15px}
+body{margin:0;font-family:Manrope,Arial,Helvetica,sans-serif;background:var(--fundo);color:var(--esc);font-size:15px}
 header{display:flex;align-items:center;gap:14px;padding:10px 18px;background:#fff;border-bottom:1px solid var(--lin)}
-header img{height:26px}
-header .sl{font-size:11px;letter-spacing:.06em;color:#6b6b6b}
+header .logo{display:flex;align-items:center;gap:9px;text-decoration:none}
+header .logo img{height:32px;width:32px}
+header .wm{font-size:24px;letter-spacing:-.03em;color:var(--marca);line-height:1}
+header .wm b{font-weight:800}header .wm span{font-weight:300}
+header .sl{font-size:11px;letter-spacing:.14em;color:var(--marca2)}
 header .esp{flex:1}
 #status{font-size:12px;padding:4px 10px;border-radius:20px;border:1px solid #ccc;color:#555}
 #status.on{background:#e7f6ec;border-color:#9fd6b1;color:#1d7a3a}
 #status.off{background:#fff4d6;border-color:#f0d58a;color:#7a5600}
 main{max-width:1280px;margin:0 auto;padding:18px}
-h1{font-size:22px;margin:4px 0}
-h2{font-size:16px;margin:24px 0 10px}
+h1{font-size:22px;margin:4px 0;color:var(--marca);font-weight:800}
+h2{font-size:16px;margin:24px 0 10px;color:var(--marca);font-weight:800}
 p.sub{color:#555;margin:0 0 14px}
 .card{background:#fff;border:1px solid var(--lin);border-radius:var(--r);padding:14px 16px}
 .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
 .opc{background:#fff;border:1px solid var(--lin);border-radius:var(--r);padding:11px 13px;cursor:pointer}
-.opc.sel{border:2px solid var(--esc);padding:10px 12px}
+.opc.sel{border:2px solid var(--marca2);padding:10px 12px;background:#f0faf5}
 .opc.off{opacity:.45;cursor:not-allowed}
 .opc b{display:block;font-size:14px;margin-bottom:2px}
 .opc span{font-size:12px;color:#666}
 .linha{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 label.campo{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#444;flex:1;min-width:200px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--claro);outline-offset:0}
 input,select,textarea{font:inherit;padding:9px 11px;border:1px solid #c9c9c9;border-radius:8px;background:#fff}
 textarea{min-height:90px;font-family:monospace;font-size:12px}
 button{font:inherit;border-radius:8px;border:1px solid #bdbdbd;background:#fff;padding:9px 14px;cursor:pointer;color:var(--esc)}
 button:hover{background:#f2f2f2}
 button:disabled{opacity:.5;cursor:wait}
-.prim{background:var(--esc);color:#fff;border-color:var(--esc)}
-.prim:hover{background:#000}
+.prim{background:var(--marca);color:#fff;border-color:var(--marca)}
+.prim:hover{background:#083a2c}
 .err{color:var(--ver);font-size:13px;margin-top:8px;min-height:18px}
 .ok{color:var(--ok)}
 #mapa{width:100%;height:440px;background:#fbfbfa;border:1px solid var(--lin);border-radius:8px;cursor:crosshair}
@@ -53,12 +61,13 @@ td input{width:100%;padding:6px 8px}
 details summary{cursor:pointer;font-size:14px;margin:6px 0}
 footer{font-size:12px;color:#777;text-align:center;padding:18px}
 @media(max-width:860px){.res{grid-template-columns:1fr}}
+@media(max-width:640px){header .sl{display:none}#status{white-space:nowrap}}
 </style>
 </head>
 <body>
 <header>
-  <img src="assets/logo_alto_geo.svg" alt="ALTO GEO">
-  <div class="sl">SUA CONFIANÇA EM CADA MEDIDA</div>
+  <a class="logo" href="./" aria-label="Geoprancha"><img src="assets/geoprancha_simbolo.svg" alt=""><span class="wm"><span>geo</span><b>prancha</b></span></a>
+  <div class="sl">PLANTAS · MEMORIAIS · LOCAÇÃO</div>
   <div class="esp"></div>
   <div id="status">verificando servidor…</div>
 </header>
@@ -107,9 +116,9 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 <div class="card">
   <b style="font-size:13px">Responsável técnico (sai no carimbo e na assinatura)</b>
   <div class="linha">
-    <label class="campo">Nome do responsável técnico<input id="r_nome"></label>
-    <label class="campo">Título<input id="r_tit" placeholder="Eng. Agrimensor / Técnico em Agrimensura"></label>
-    <label class="campo">Registro<input id="r_reg" placeholder="CREA/SC 000000 ou CFT/CRT 00000000000"></label>
+    <label class="campo">Nome do responsável técnico *<input id="r_nome"></label>
+    <label class="campo">Título *<input id="r_tit" placeholder="Eng. Agrimensor / Técnico em Agrimensura"></label>
+    <label class="campo">Registro *<input id="r_reg" placeholder="CREA/SC 000000 ou CFT/CRT 00000000000"></label>
   </div>
   <div class="linha">
     <label class="campo">Empresa (opcional)<input id="r_emp"></label>
@@ -212,9 +221,9 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     <label class="campo">Data<input id="l_data" placeholder="DEZEMBRO/2026"></label>
   </div>
   <div class="linha">
-    <label class="campo">Responsável técnico (vazio = ALTO GEO)<input id="l_rtn"></label>
-    <label class="campo">Título<input id="l_rtt"></label>
-    <label class="campo">Registro<input id="l_rtr"></label>
+    <label class="campo">Responsável técnico *<input id="l_rtn"></label>
+    <label class="campo">Título *<input id="l_rtt" placeholder="Eng. Agrimensor / Técnico em Agrimensura"></label>
+    <label class="campo">Registro *<input id="l_rtr" placeholder="CREA/SC 000000 ou CFT/CRT 00000000000"></label>
     <label class="campo">Empresa<input id="l_rte"></label>
   </div>
   <button id="l_btnGerar" style="margin-top:8px">Encaixar projeto e gerar locação</button> <span id="l_info2" style="font-size:12px;color:#555"></span>
@@ -308,7 +317,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 </div>
 </div>
 </main>
-<footer>ALTO GEO – Gerador de plantas topográficas e memoriais descritivos (fase de testes)</footer>
+<footer>Geoprancha – plantas topográficas, memoriais descritivos e locação de obra (fase de testes)</footer>
 
 <script>
 const API = location.hostname.endsWith('onrender.com') || location.hostname === '127.0.0.1' ? '' : 'https://altogeo-motor.onrender.com';
@@ -400,6 +409,7 @@ function tabela() {
 $('btnGerar').onclick = async () => {
   $('errGerar').textContent = '';
   if (ordem.length < 3) { $('errGerar').textContent = 'Marque pelo menos 3 vértices do perímetro no desenho.'; return; }
+  if (!['r_nome', 'r_tit', 'r_reg'].every(id => $(id).value.trim())) { $('errGerar').textContent = 'Preencha nome, título e registro do responsável técnico (item 5). Eles saem no carimbo e na assinatura.'; $('r_nome').focus(); return; }
   let av = {};
   if ($('c_av').value.trim()) { try { av = JSON.parse($('c_av').value); } catch (e) { $('errGerar').textContent = 'O campo Avançado não é um JSON válido.'; return; } }
   const [epsg, fuso, mc] = $('c_fuso').value.split('|');
@@ -412,7 +422,7 @@ $('btnGerar').onclick = async () => {
     carimbo: { proprietario: v('c_prop'), proprietario_doc: v('c_propdoc') || '', endereco: v('c_end'), municipio: v('c_mun'), matricula: v('c_mat'), cns: v('c_cns'),
       inscricao: v('c_insc'), art: v('c_art'), data: v('c_data'), data_levantamento: v('c_datalev') }
   }, av);
-  if (v('r_nome')) cfg.responsavel = { nome: v('r_nome'), titulo: v('r_tit') || '[A PREENCHER]', registro: v('r_reg') || '[A PREENCHER]',
+  cfg.responsavel = { nome: v('r_nome'), titulo: v('r_tit'), registro: v('r_reg'),
     empresa: v('r_emp'), contato: v('r_cont') };
   const fd = new FormData(); fd.append('levantamento', $('arq').files[0]); fd.append('config', JSON.stringify(cfg));
   if ($('arqSit').files[0]) fd.append('situacao', $('arqSit').files[0]);
@@ -449,7 +459,7 @@ async function baixar(tipo) {
   try {
     const r = await fetch(`${API}/api/download/${job}/${tipo}`, { headers: { 'x-admin-token': $('token').value } });
     if (!r.ok) throw new Error(await erroDe(r));
-    const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = ({ loc_pdf: 'Locacao_de_Obra.pdf', loc_dxf: 'Locacao_de_Obra.dxf', loc_pontos: 'Pontos_Locacao.' + (window.locExt || 'csv'), pdf: 'Planta_ALTO_GEO.pdf', dxf: 'Planta_ALTO_GEO.dxf', memorial_pdf: 'Memorial_Descritivo.pdf', memorial_docx: 'Memorial_Descritivo.docx' })[tipo]; a.click(); URL.revokeObjectURL(a.href);
+    const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = ({ loc_pdf: 'Locacao_de_Obra.pdf', loc_dxf: 'Locacao_de_Obra.dxf', loc_pontos: 'Pontos_Locacao.' + (window.locExt || 'csv'), pdf: 'Prancha_Geoprancha.pdf', dxf: 'Prancha_Geoprancha.dxf', memorial_pdf: 'Memorial_Descritivo.pdf', memorial_docx: 'Memorial_Descritivo.docx' })[tipo]; a.click(); URL.revokeObjectURL(a.href);
   } catch (e) { $('errDown').textContent = e.message; }
 }
 function liberar(ok) { ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i => $(i).disabled = !ok); $('pagoBox').style.display = ok ? 'block' : 'none';
@@ -457,7 +467,7 @@ function liberar(ok) { ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i 
   $('locBtns2').style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'block' : 'none';
   if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; $('pixBox').style.display = 'none';
     $('resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    try { document.title = '✔ Pagamento confirmado – ALTO GEO'; } catch (e) { } } }
+    try { document.title = '✔ Pagamento confirmado – Geoprancha'; } catch (e) { } } }
 let timer = null;
 function pararPolling() { if (timer) clearInterval(timer); timer = null; }
 async function consultar() {
@@ -543,6 +553,7 @@ $('l_btnLer').onclick = async () => {
 const nomes = id => $(id).value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
 $('l_btnGerar').onclick = async () => {
   $('l_err2').textContent = '';
+  if (!['l_rtn', 'l_rtt', 'l_rtr'].every(id => $(id).value.trim())) { $('l_err2').textContent = 'Preencha nome, título e registro do responsável técnico. Eles saem no carimbo.'; $('l_rtn').focus(); return; }
   const mapa = {}; document.querySelectorAll('#l_tbCam select').forEach(s => mapa[decodeURIComponent(s.dataset.cam)] = s.value);
   const refs = [{ nome: document.querySelector('input[name=l_ref]:checked').value === 'meio_fio' ? 'meio-fio' : 'muro', camadas: [...$('l_refCam').selectedOptions].map(o => o.value), pontos: nomes('l_refPts') }];
   const c2 = [...$('l_ref2Cam').selectedOptions].map(o => o.value), p2 = nomes('l_ref2Pts');
@@ -550,7 +561,7 @@ $('l_btnGerar').onclick = async () => {
   const v = id => $(id).value.trim() || null;
   const cfg = { refs, mapa, formato: $('l_fmt').value, perimetro: nomes('l_perim'), tolerancia_m: (+$('l_tol').value || 50) / 1000, tol_esquadro: +$('l_esq').value || 0.5,
     carimbo: { proprietario: v('l_prop'), endereco: v('l_end'), art: v('l_art'), data: v('l_data') }, local_linha: v('l_end') };
-  if (v('l_rtn')) cfg.responsavel = { nome: v('l_rtn'), titulo: v('l_rtt') || '', registro: v('l_rtr') || '', empresa: v('l_rte') };
+  cfg.responsavel = { nome: v('l_rtn'), titulo: v('l_rtt'), registro: v('l_rtr'), empresa: v('l_rte') };
   window.locExt = $('l_fmt').value.startsWith('csv') ? 'csv' : 'txt';
   const fd = new FormData(); fd.append('config', JSON.stringify(cfg));
   $('l_btnGerar').disabled = true; $('l_info2').textContent = 'encaixando e gerando… (no plano grátis pode levar alguns minutos)';

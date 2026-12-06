@@ -87,7 +87,7 @@ def asaas_ativo():
 def _asaas():
     base = 'https://api.asaas.com/v3' if os.environ.get('ASAAS_AMBIENTE', 'sandbox') == 'producao' else 'https://api-sandbox.asaas.com/v3'
     return base, {'access_token': os.environ['ASAAS_API_KEY'].strip(), 'accept': 'application/json',
-                  'User-Agent': 'gerador-plantas-altogeo'}
+                  'User-Agent': 'geoprancha'}
 
 
 def preco():
@@ -119,7 +119,7 @@ def criar_cobranca_pix(job, nome, cpf_cnpj, email, vencimento_iso, valor=None, d
         cliente = json.loads(corpo)['id']
     st, corpo = _req('POST', f'{base}/payments', h, {
         'customer': cliente, 'billingType': 'PIX', 'value': valor if valor is not None else preco(), 'dueDate': vencimento_iso,
-        'description': descricao or 'Gerador de Plantas ALTO GEO – prancha + memorial', 'externalReference': ref or job})
+        'description': descricao or 'Geoprancha – prancha + memorial descritivo', 'externalReference': ref or job})
     if st not in (200, 201):
         raise RuntimeError('Asaas (cobrança): ' + _erro(corpo))
     pag = json.loads(corpo)

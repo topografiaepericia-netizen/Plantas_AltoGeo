@@ -1,4 +1,4 @@
-"""Servidor do Gerador de Plantas ALTO GEO (FastAPI).
+"""Servidor do Geoprancha – plantas, memoriais e locação (FastAPI).
 
 Rotas:
   GET  /api/saude                     – teste de vida do servidor
@@ -56,7 +56,7 @@ VALIDADE_H = 24
 RE_JOB = re.compile(r'^[0-9a-f]{32}$')
 RE_RECARGA = re.compile(r'^([0-9a-f]{32})-chat-([A-Za-z0-9_]+)$')
 
-app = FastAPI(title='Gerador de Plantas ALTO GEO', docs_url=None, redoc_url=None)
+app = FastAPI(title='Geoprancha', docs_url=None, redoc_url=None)
 origens = [o.strip() for o in os.environ.get('ALLOWED_ORIGINS', 'https://altogeo-plantas.netlify.app').split(',') if o.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=origens, allow_methods=['GET', 'POST'], allow_headers=['*'])
 
@@ -177,7 +177,7 @@ def _autorizado(request: Request, job_dir: str) -> bool:
 # ------------------------------------------------------------------ rotas
 @app.get('/api/saude')
 def saude():
-    return {'ok': True, 'servico': 'gerador-plantas-altogeo'}
+    return {'ok': True, 'servico': 'geoprancha'}
 
 
 _TESTE = {}
@@ -231,6 +231,8 @@ async def gerar(levantamento: UploadFile = File(...), config: str = Form(...), s
         raise HTTPException(400, 'Configuração inválida (JSON).')
     if not cfg.get('perimetro') or len(cfg['perimetro']) < 3:
         raise HTTPException(400, 'Informe pelo menos 3 vértices do perímetro, em sentido horário a partir da frente.')
+    if not _rt_ok(cfg):
+        raise HTTPException(400, RT_MSG)
     job = uuid.uuid4().hex
     pasta = os.path.join(JOBS, job)
     os.makedirs(pasta)
@@ -252,6 +254,7 @@ async def exemplo():
     shutil.copytree(os.path.join(RAIZ, 'teste'), pasta, ignore=shutil.ignore_patterns('saida'))
     cfg = json.load(open(os.path.join(pasta, 'floripa_motor.json')))
     cfg.pop('saida', None)
+    cfg['responsavel'] = {'nome': 'PROFISSIONAL DE DEMONSTRAÇÃO', 'titulo': 'Exemplo Geoprancha', 'registro': 'Sem validade técnica'}
     return await _gerar_job(job, pasta, cfg)
 
 
@@ -268,8 +271,20 @@ def _carregar_dados_memorial(caminho):
     return SimpleNamespace(**d)
 
 
+RT_CAMPOS = ('nome', 'titulo', 'registro')
+RT_MSG = 'Informe nome, título e registro do responsável técnico. Eles saem no carimbo e na assinatura da peça.'
+
+
+def _rt_ok(cfg):
+    """peça vendida sempre sai com o RT do comprador (nunca com dados de terceiros)"""
+    rt = cfg.get('responsavel') or {}
+    return isinstance(rt, dict) and all(str(rt.get(k) or '').strip() and '[A PREENCHER]' not in str(rt.get(k)) for k in RT_CAMPOS)
+
+
 def _gerar_sync(job, pasta, cfg):
     """gera a prancha (bloqueante). Devolve (rel, resposta)."""
+    if not _rt_ok(cfg):
+        raise ValueError(RT_MSG)
     json.dump(cfg, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
     pr = Prancha(cfg, pasta)
     pdf, dxf, rel = pr.gerar(os.path.join(pasta, 'saida'), 'prancha')
@@ -381,7 +396,7 @@ async def chat_recarga(job: str, nome: str = Form(...), cpf_cnpj: str = Form(...
     vence = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
     try:
         cob = await run_in_threadpool(ext.criar_cobranca_pix, job, nome.strip(), doc, email.strip(), vence, v,
-                                      f'Gerador de Plantas ALTO GEO – recarga do chat ({n} mensagens)', ref)
+                                      f'Geoprancha – recarga do chat ({n} mensagens)', ref)
     except RuntimeError as e:
         raise HTTPException(502, str(e))
     c['pendente'] = cob['id']
@@ -421,8 +436,8 @@ def conferencias(job: str):
 @app.get('/api/download/{job}/{tipo}')
 def download(job: str, tipo: str, request: Request):
     d = _job_dir(job)
-    ARQ = {'pdf': ('prancha.pdf', 'Planta_ALTO_GEO.pdf', 'application/pdf'),
-           'dxf': ('prancha.dxf', 'Planta_ALTO_GEO.dxf', 'application/dxf'),
+    ARQ = {'pdf': ('prancha.pdf', 'Prancha_Geoprancha.pdf', 'application/pdf'),
+           'dxf': ('prancha.dxf', 'Prancha_Geoprancha.dxf', 'application/dxf'),
            'memorial_pdf': ('memorial.pdf', 'Memorial_Descritivo.pdf', 'application/pdf'),
            'memorial_docx': ('memorial.docx', 'Memorial_Descritivo.docx',
                              'application/vnd.openxmlformats-officedocument.wordprocessingml.document')}
@@ -485,6 +500,8 @@ async def locacao_gerar(job: str, config: str = Form(...)):
         cfg = json.loads(config)
     except Exception:                                        # noqa: BLE001
         raise HTTPException(400, 'Configuração inválida.')
+    if not _rt_ok(cfg):
+        raise HTTPException(400, RT_MSG)
 
     def _fazer():
         lev = [f for f in os.listdir(d) if f.startswith('levantamento')][0]
