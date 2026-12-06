@@ -38,7 +38,8 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 import leitor                                    # noqa: E402
 from motor.planialt import Prancha               # noqa: E402
-from motor import memorial                       # noqa: E402
+from motor import memorial, conferencia         # noqa: E402
+from types import SimpleNamespace                # noqa: E402
 from servidor import externos as ext            # noqa: E402
 import datetime                                  # noqa: E402
 import threading                                 # noqa: E402
@@ -85,7 +86,8 @@ async def _salvar(arq: UploadFile, pasta: str, nome_base: str, permitidas: set) 
 
 ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'saida/prancha.dxf': 'application/dxf',
         'saida/prancha_conferencias.json': 'application/json', 'config.json': 'application/json',
-        'saida/memorial.pdf': 'application/pdf',
+        'saida/memorial.pdf': 'application/pdf', 'saida/dados_memorial.json': 'application/json',
+        'saida/memorial_conferencia.json': 'application/json',
         'saida/memorial.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
 
 
@@ -246,17 +248,26 @@ async def exemplo():
     return await _gerar_job(job, pasta, cfg)
 
 
+def _salvar_dados_memorial(pr, caminho):
+    """guarda os números da prancha para o memorial (gerado só depois que o profissional confere a prancha)"""
+    per = {k: v for k, v in pr.per.items() if k != 'poligono'}
+    d = dict(cfg=pr.cfg, per=per, epsg=pr.epsg, RNp=[pr.RNp[0]] if getattr(pr, 'RNp', None) else [], larguras=getattr(pr, 'larguras', None),
+             RV_AREA=getattr(pr, 'RV_AREA', None), D_ESQ=getattr(pr, 'D_ESQ', None))
+    json.dump(d, open(caminho, 'w'), ensure_ascii=False, default=float)
+
+
+def _carregar_dados_memorial(caminho):
+    d = json.load(open(caminho))
+    return SimpleNamespace(**d)
+
+
 async def _gerar_job(job, pasta, cfg):
     json.dump(cfg, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
     try:
         pr = Prancha(cfg, pasta)
         pdf, dxf, rel = await run_in_threadpool(pr.gerar, os.path.join(pasta, 'saida'), 'prancha')
         await run_in_threadpool(_previa, pdf, os.path.join(pasta, 'previa.jpg'))
-        try:                                                 # memorial com os mesmos números da prancha
-            await run_in_threadpool(memorial.gerar, pr, os.path.join(pasta, 'saida'))
-        except Exception as e:                               # noqa: BLE001
-            rel['erros'].append(f'Falha ao gerar o memorial descritivo: {e}')
-            json.dump(rel, open(os.path.join(pasta, 'saida', 'prancha_conferencias.json'), 'w'), ensure_ascii=False, indent=1)
+        _salvar_dados_memorial(pr, os.path.join(pasta, 'saida', 'dados_memorial.json'))
     except Exception as e:                                   # noqa: BLE001
         return JSONResponse({'job': job, 'ok': False, 'erro': f'Falha ao gerar a prancha: {e}'}, status_code=422)
     threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
@@ -305,6 +316,44 @@ def download(job: str, tipo: str, request: Request):
 
 
 
+# ------------------------------------------------------------------ memorial (só depois de o profissional conferir a prancha)
+@app.post('/api/memorial/{job}')
+async def gerar_memorial(job: str, confirmo: str = Form(''), finalidade: str = Form('')):
+    d = _job_dir(job)
+    if confirmo != 'sim':
+        raise HTTPException(400, 'Confirme que conferiu a prancha antes de gerar o memorial.')
+    rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
+    if rel['erros']:
+        raise HTTPException(409, 'A prancha tem erros bloqueantes. Corrija antes do memorial.')
+    fin = finalidade.strip()[:120]
+    if len(fin) < 3:
+        raise HTTPException(400, 'Informe a finalidade do memorial (ex.: Para projeto arquitetônico).')
+    pr = _carregar_dados_memorial(os.path.join(d, 'saida', 'dados_memorial.json'))
+    pr.cfg['finalidade_memorial'] = fin
+    saida = os.path.join(d, 'saida')
+
+    def _fazer():
+        mp, md, pend = memorial.gerar(pr, saida)
+        ok, erros, resumo = conferencia.conferir(pr, os.path.join(saida, 'prancha.pdf'), mp, md)
+        return dict(ok=ok, erros=erros, resumo=resumo, pendencias=pend, finalidade=fin,
+                    confirmado_em=datetime.datetime.now(datetime.timezone.utc).isoformat())
+    try:
+        res = await run_in_threadpool(_fazer)
+    except Exception as e:                                   # noqa: BLE001
+        raise HTTPException(500, f'Falha ao gerar o memorial: {e}')
+    json.dump(res, open(os.path.join(saida, 'memorial_conferencia.json'), 'w'), ensure_ascii=False, indent=1)
+    threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
+    return res
+
+
+def _memorial_ok(d):
+    p = os.path.join(d, 'saida', 'memorial_conferencia.json')
+    if not os.path.exists(p):
+        return False
+    r = json.load(open(p))
+    return r.get('ok') is True and not r.get('pendencias')
+
+
 # ------------------------------------------------------------------ pagamento Pix (Asaas)
 @app.on_event('startup')
 def _preparar():
@@ -332,6 +381,8 @@ async def pagar(job: str, nome: str = Form(...), cpf_cnpj: str = Form(...), emai
     rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
     if rel['erros']:
         raise HTTPException(409, 'A prancha tem erros bloqueantes. Corrija antes de pagar.')
+    if not _memorial_ok(d):
+        raise HTTPException(409, 'Gere e confira o memorial descritivo antes do pagamento.')
     if any('[A PREENCHER]' in p for p in rel.get('pendencias', [])):
         raise HTTPException(409, 'A prancha ainda tem campos [A PREENCHER]. Preencha todos os dados antes de pagar.')
     doc = ''.join(ch for ch in cpf_cnpj if ch.isdigit())

@@ -17,6 +17,7 @@ from .calc import fa
 AP = '[A PREENCHER]'
 AZUL = (0x3E, 0x5A, 0x75)
 CLARO = (0xE8, 0xED, 0xF2)
+CINZA_LOGO = (0xF0, 0xF0, 0xF0)
 EMPRESA_RODAPE = ('ALTO GEO – CRISTIANO CAVALHEIRO ASSESSORIA TOPOGRAFIA E PERÍCIA RURAL LTDA  •  CNPJ 51.081.090/0001-23',
                   'Rua 222, nº 357, Meia Praia, Itapema/SC  •  (47) 98898-8745 / (51) 99920-7592  •  topografiaepericia@gmail.com')
 RT_ALTO = ('CRISTIANO TEIXEIRA CAVALHEIRO', 'Engenheiro Agrimensor – Responsável Técnico', 'CREA/RS 172826 • CRT/RS 02260316085')
@@ -37,11 +38,10 @@ def roteiro(pr):
     L = per['lados']
     area, perim = per['area'], per['perimetro']
     rt = c.get('responsavel')
-    finalidade = c.get('finalidade_memorial') or c.get('titulo') or 'LEVANTAMENTO TOPOGRÁFICO PLANIALTIMÉTRICO CADASTRAL'
+    finalidade = c.get('finalidade_memorial') or AP          # informada pelo profissional (ex.: "Para projeto arquitetônico")
 
     B = []
-    B.append(('cab', 'MEMORIAL DESCRITIVO', c.get('carimbo_titulo', 'LEVANTAMENTO TOPOGRÁFICO PLANIALTIMÉTRICO CADASTRAL') +
-              ' ' + c.get('carimbo_subtitulo', 'GEORREFERENCIADO')))
+    B.append(('cab', 'MEMORIAL DESCRITIVO', c.get('memorial_subtitulo', 'LEVANTAMENTO PLANIALTIMÉTRICO GEORREFERENCIADO')))
 
     # 1. identificação
     prop = _v(k, 'proprietario') + (f" – {k['proprietario_doc']}" if k.get('proprietario_doc') else '')
@@ -159,7 +159,7 @@ def logo_png(altura_px=160):
     L = json.load(open(os.path.join(os.path.dirname(__file__), 'logo_alto_geo.json')))
     s = altura_px / L['H']
     W, H = int(L['W'] * s) + 2, altura_px + 2
-    img = Image.new('RGB', (W, H), (255, 255, 255))
+    img = Image.new('RGB', (W, H), CINZA_LOGO)
     for nome, rgb in (('ALTO', (46, 46, 46)), ('GEO', (128, 128, 128))):
         m = Image.new('1', (W, H), 0)
         for p in L['parts'][nome]:                       # par-ímpar: cada anel inverte (furos das letras)
@@ -228,6 +228,7 @@ def gerar_docx(pr, caminho):
             c0, c1 = tb.rows[0].cells
             c0.width, c1.width = Cm(6.0), Cm(11.0)
             if com_logo:
+                fundo(c0, CINZA_LOGO)
                 png, _ = logo_png()
                 c0.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
                 c0.paragraphs[0].add_run().add_picture(io.BytesIO(png), width=Cm(5.0))
@@ -369,6 +370,7 @@ def gerar_pdf(pr, caminho):
                     Paragraph(f'<b>{esc(b[2])}</b>', S(8.5, TA_CENTER, colors.white))]
             tb = Table([[esq, dir_]], colWidths=[5.6 * cm, W - 5.6 * cm])
             tb.setStyle(TableStyle([('BACKGROUND', (1, 0), (1, 0), AZ), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                                    ('BACKGROUND', (0, 0), (0, 0), colors.Color(*(x / 255 for x in CINZA_LOGO)) if com_logo else colors.white),
                                     ('BOX', (0, 0), (-1, -1), 0.5, colors.Color(.66, .72, .78)),
                                     ('TOPPADDING', (0, 0), (-1, -1), 8), ('BOTTOMPADDING', (0, 0), (-1, -1), 8)]))
             els.append(tb)

@@ -179,9 +179,18 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     <b style="font-size:13px">Pendências</b><ul class="lista" id="lPend"></ul>
     <b style="font-size:13px">Conferências</b><ul class="lista" id="lConf"></ul>
     <hr style="border:none;border-top:1px solid var(--lin);margin:12px 0">
-    <div id="pagBox">
+    <div id="memBox" style="margin-bottom:12px;padding:12px;border:1px solid var(--lin);border-radius:8px;background:#f7f9fb">
+      <b style="font-size:14px">Conferência da prancha e memorial descritivo</b>
+      <p style="font-size:12px;color:#555;margin:4px 0">Confira a prévia: distâncias, azimutes, rumos, coordenadas, confrontantes, textos e layout. O memorial só é gerado depois da sua confirmação, com os mesmos números da prancha, e passa por conferência tripla automática.</p>
+      <label class="campo">Finalidade do memorial<input id="m_fin" value="Para projeto arquitetônico"></label>
+      <label style="display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" id="m_ok" style="margin-top:3px">
+        <span>Conferi a prancha (medidas, azimutes, rumos, coordenadas, confrontantes, textos e layout) e autorizo gerar o memorial descritivo.</span></label>
+      <button id="btnMemorial" disabled>Gerar memorial descritivo</button>
+      <div id="memRes" style="font-size:12px;margin-top:8px"></div>
+    </div>
+    <div id="pagBox" style="display:none">
       <b style="font-size:14px">Pagamento por Pix – <span id="preco">R$ 67,00</span></b>
-      <p style="font-size:12px;color:#666;margin:4px 0">A prévia acima tem marca d'água. Depois que o Pix cair, a planta (PDF e DXF) e o memorial descritivo (PDF e Word) são liberados aqui na hora.</p>
+      <p style="font-size:12px;color:#666;margin:4px 0">A prévia acima tem marca d'água. Depois que o Pix cair, a planta (PDF e DXF) e o memorial descritivo (PDF e Word) sem marca d'água são liberados aqui na hora.</p>
       <div class="linha">
         <label class="campo">Nome completo ou razão social<input id="p_nome" autocomplete="name"></label>
         <label class="campo">CPF ou CNPJ<input id="p_doc" inputmode="numeric"></label>
@@ -330,7 +339,9 @@ function mostrar(j) {
   $('imgPrevia').src = API + j.previa + '?t=' + Date.now();
   $('resumo').innerHTML = `<b>${j.bloqueada ? '<span style="color:#c40000">Prancha bloqueada</span>' : '<span class="ok">Prancha aprovada nas conferências</span>'}</b><br>Área ${j.area_m2.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m² · Perímetro ${j.perimetro_m.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m · Escala 1:${j.escala}`;
   lista('lErros', j.erros); lista('lAvisos', j.avisos); lista('lPend', j.pendencias); lista('lConf', j.conferencias);
-  pararPolling(); liberar(false); $('pixBox').style.display = 'none';
+  pararPolling(); liberar(false); $('pixBox').style.display = 'none'; $('pagBox').style.display = 'none';
+  $('memRes').innerHTML = ''; $('m_ok').checked = false; $('btnMemorial').disabled = true;
+  $('memBox').style.display = j.bloqueada ? 'none' : 'block';
   const faltando = (j.pendencias || []).some(p => p.includes('[A PREENCHER]'));
   $('btnPagar').disabled = j.bloqueada || faltando;
   $('btnPagar').title = j.bloqueada ? 'Corrija os erros que bloqueiam' : faltando ? 'Preencha os campos [A PREENCHER]' : '';
@@ -376,6 +387,24 @@ $('btnExemplo').onclick = async () => {
   try { const r = await fetch(API + '/api/exemplo', { method: 'POST' }); const j = await r.json(); if (!r.ok || j.erro) throw new Error(j.erro || j.detail || 'Erro ' + r.status); mostrar(j); $('infoExemplo').textContent = ''; }
   catch (e) { $('infoExemplo').textContent = e.message; }
   $('btnExemplo').disabled = false;
+};
+$('m_ok').onchange = () => { $('btnMemorial').disabled = !$('m_ok').checked; };
+$('btnMemorial').onclick = async () => {
+  const fd = new FormData(); fd.append('confirmo', $('m_ok').checked ? 'sim' : ''); fd.append('finalidade', $('m_fin').value);
+  $('btnMemorial').disabled = true; $('memRes').textContent = 'gerando o memorial e conferindo três vezes…';
+  try {
+    const r = await fetch(`${API}/api/memorial/${job}`, { method: 'POST', body: fd });
+    if (!r.ok) throw new Error(await erroDe(r));
+    const j = await r.json();
+    const li = a => a.map(x => `<li>${x.replace(/</g, '&lt;')}</li>`).join('');
+    if (j.ok && !j.pendencias) {
+      $('memRes').innerHTML = `<span class="ok"><b>✔ Memorial gerado e conferido</b></span><ul class="lista">${li(j.resumo)}</ul>`;
+      $('pagBox').style.display = 'block'; $('pagBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      $('memRes').innerHTML = `<span style="color:#c40000"><b>Memorial bloqueado</b></span><ul class="lista">${li(j.resumo)}${li(j.erros || [])}${j.pendencias ? '<li>Há campos [A PREENCHER] no memorial.</li>' : ''}</ul>`;
+      $('btnMemorial').disabled = false;
+    }
+  } catch (e) { $('memRes').textContent = e.message; $('btnMemorial').disabled = false; }
 };
 $('btnPdf').onclick = () => baixar('pdf');
 $('btnPdf2').onclick = () => baixar('pdf');
