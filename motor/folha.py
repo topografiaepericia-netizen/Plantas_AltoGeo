@@ -25,7 +25,7 @@ CAMADAS = {
     'GRADE_UTM': (9, (200, 200, 200), 0.05, None), 'GRADE_TEXTO': (8, (90, 90, 90), 0.09, None),
     'PERIMETRO': (1, (220, 0, 0), 0.35, None), 'PERIMETRO_FUNDO': (1, (253, 236, 236), 0.0, None),
     'VERTICES': (7, (0, 0, 0), 0.13, None), 'TEXTO_VERTICES': (7, (0, 0, 0), 0.18, None),
-    'TEXTO_MEDIDAS': (7, (0, 0, 0), 0.18, None), 'TEXTO_AZIMUTE': (7, (0, 0, 0), 0.18, None), 'DIVISA_LOTES': (7, (0, 0, 0), 0.25, None), 'DIVISA_EXTINTA': (8, (110, 110, 110), 0.18, 'TRACEJADA'), 'TEXTO_LOTES': (7, (0, 0, 0), 0.18, None), 'TEXTO_DIVISAS': (7, (0, 0, 0), 0.18, None), 'LOTE_DESTAQUE': (1, (253, 236, 236), 0.0, None), 'TEXTO_CONFRONTANTES': (8, (70, 70, 70), 0.13, None),
+    'TEXTO_MEDIDAS': (7, (0, 0, 0), 0.18, None), 'TEXTO_AZIMUTE': (7, (0, 0, 0), 0.18, None), 'DIVISA_LOTES': (7, (0, 0, 0), 0.25, None), 'DIVISA_EXTINTA': (8, (110, 110, 110), 0.18, 'TRACEJADA'), 'TEXTO_LOTES': (7, (0, 0, 0), 0.18, None), 'TEXTO_DIVISAS': (7, (0, 0, 0), 0.18, None), 'DECLIVIDADE': (8, (200, 200, 200), 0.0, None), 'CORTE_ATERRO': (8, (200, 200, 200), 0.0, None), 'TALUDE_CRISTA': (1, (180, 40, 40), 0.25, 'TRACEJADA'), 'TALUDE_PE': (5, (30, 70, 170), 0.25, 'TRACEJADA'), 'PASSAGEM': (7, (0, 0, 0), 0.35, None), 'PLATAFORMA': (3, (0, 120, 60), 0.35, None), 'LOTE_DESTAQUE': (1, (253, 236, 236), 0.0, None), 'TEXTO_CONFRONTANTES': (8, (70, 70, 70), 0.13, None),
     'TEXTO_AREA': (7, (0, 0, 0), 0.25, None),
     'ALINHAMENTO_PREDIAL': (7, (40, 40, 40), 0.18, None), 'MEIO_FIO': (250, (60, 60, 60), 0.18, None),
     'EIXO_VIA': (1, (200, 0, 0), 0.13, 'TRACO_PONTO'), 'PASSEIO': (9, (228, 228, 228), 0.0, None),

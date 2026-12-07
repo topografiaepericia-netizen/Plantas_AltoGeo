@@ -52,6 +52,8 @@ from motor.rural import PranchaRural             # noqa: E402
 from motor.cadastral import PranchaCadastral, FIN as CAD_FIN   # noqa: E402
 from motor.parcelamento import Parcelamento       # noqa: E402
 PARC_FIN = ('desmembramento', 'unificacao')
+from motor.terreno import PranchaDeclividade, PranchaVolumetria   # noqa: E402
+SEM_MEMORIAL = ('declividade', 'volumetria')
 from types import SimpleNamespace                # noqa: E402
 from servidor import externos as ext            # noqa: E402
 from servidor import chat                        # noqa: E402
@@ -331,7 +333,9 @@ def _gerar_sync(job, pasta, cfg):
         _pacote_pranchas(saida, lotes)
         json.dump(rel, open(os.path.join(saida, 'prancha_conferencias.json'), 'w'), ensure_ascii=False, indent=1)
     else:
-        pr = PranchaCadastral(cfg, pasta) if cfg.get('finalidade') in CAD_FIN else Prancha(cfg, pasta)
+        fin = cfg.get('finalidade')
+        pr = (PranchaDeclividade(cfg, pasta) if fin == 'declividade' else PranchaVolumetria(cfg, pasta) if fin == 'volumetria'
+              else PranchaCadastral(cfg, pasta) if fin in CAD_FIN else Prancha(cfg, pasta))
         pdf, dxf, rel = pr.gerar(saida, 'prancha')
     _previa(pdf, os.path.join(pasta, 'previa.jpg'))
     _salvar_dados_memorial(pr, os.path.join(pasta, 'saida', 'dados_memorial.json'))
@@ -945,6 +949,10 @@ async def gerar_memorial(job: str, request: Request, confirmo: str = Form(''), f
     pecas = json.load(open(os.path.join(saida, 'pecas.json'))) if os.path.exists(os.path.join(saida, 'pecas.json')) else {}
 
     def _fazer():
+        if pr.cfg.get('finalidade') in SEM_MEMORIAL:        # mapa de declividade / volumetria: peça sem memorial descritivo
+            return dict(ok=True, erros=[], resumo=['Conferência da prancha registrada (esta peça não tem memorial descritivo).'],
+                        pendencias=False, finalidade=fin, sem_memorial=True,
+                        confirmado_em=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if pecas.get('modo') == 'desmembramento':          # um memorial por lote, cada um conferido com a sua planta
             from pypdf import PdfWriter
             ok_t, erros_t, resumo_t, pend_t = True, [], [], False

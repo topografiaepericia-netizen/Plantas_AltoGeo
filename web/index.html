@@ -124,6 +124,37 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 </div>
 </div>
 
+<div id="blocoDecl" style="display:none">
+<h2>Mapa de declividade</h2>
+<div class="card">
+  <div class="linha">
+    <label class="campo">Classes<select id="d_cls"><option value="legal">Legais: &lt;30 % | 30 %–25° | 25°–45° | &gt;45°</option><option value="embrapa">Relevo EMBRAPA: 0–3–8–20–45–75 %</option><option value="pd">Plano Diretor (informar limites)</option></select></label>
+    <label class="campo">Limites do Plano Diretor (%, separados por vírgula)<input id="d_lim" placeholder="15, 30, 45"></label>
+    <label class="campo">Equidistância das curvas (m)<input id="d_eq" value="1"></label>
+    <label style="font-size:13px;align-self:end"><input type="checkbox" id="d_cv" checked> Curvas de nível sobre as classes</label>
+  </div>
+  <p style="font-size:12px;color:#666;margin:6px 0 0">A declividade de cada triângulo do MDT (plano pelos 3 pontos de campo) define a classe; o quadro fecha com a área do imóvel (diferença 0,00 m²). Se faltarem pontos em parte do imóvel, a prancha é bloqueada.</p>
+</div>
+</div>
+<div id="blocoVol" style="display:none">
+<h2>Volumetria – projeto da plataforma</h2>
+<div class="card">
+  <div class="linha">
+    <label class="campo">Cota da plataforma (m) *<input id="v_cota" inputmode="decimal"></label>
+    <label class="campo">Talude de corte (H por 1 V)<input id="v_tc" value="1"></label>
+    <label class="campo">Talude de aterro (H por 1 V)<input id="v_ta" value="1,5"></label>
+    <label class="campo">Malha dos prismas (m)<input id="v_ma" value="0,25"></label>
+    <label class="campo">Estaqueamento das seções (m)<input id="v_es" value="5"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Plataforma – pontos em ordem (vazio = o perímetro)<input id="v_plat"></label>
+    <label class="campo">Empolamento (fator, opcional)<input id="v_emp" placeholder="ex.: 1,25"></label>
+    <label class="campo">Contração (fator, opcional)<input id="v_con" placeholder="ex.: 1,10"></label>
+  </div>
+  <p style="font-size:12px;color:#666;margin:6px 0 0">Volumes geométricos por dois métodos (malha de prismas e seções transversais), com a diferença informada.</p>
+</div>
+</div>
+
 <h2>4. Confrontantes (um por lado)</h2>
 <div class="card"><p style="font-size:12px;color:#666;margin:0 0 6px">Se o confrontante tiver matrícula, informe matrícula e CNS; se não tiver, nome e CPF ou razão social e CNPJ.</p>
 <table><thead><tr><th style="width:100px">Lado</th><th>Confrontante (nome, via ou inscrição)</th><th style="width:170px">CPF/CNPJ</th><th style="width:110px">Matrícula</th><th style="width:100px">CNS</th></tr></thead><tbody id="tbConf"></tbody></table></div>
@@ -454,13 +485,14 @@ const API = location.hostname.endsWith('netlify.app') ? 'https://altogeo-motor.o
 const $ = id => document.getElementById(id);
 const FIN = [['Planialtimétrico', 'Curvas, cotas e via', true], ['Planimétrico cadastral', 'Perímetro, via e tabela', true], ['Desmembramento', 'Planta geral + lotes', true],
   ['Unificação', 'Matrículas → imóvel único', true], ['Retificação de área', 'Título × levantado, anuências', true], ['Usucapião', 'Requerente e confinantes', true], ['Imóvel rural (INCRA)', 'Planta, memorial e SIGEF', true],
-  ['Mapa de declividade', 'em breve', false], ['Volumetria', 'em breve', false]];
+  ['Mapa de declividade', 'Classes legais ou EMBRAPA', true], ['Volumetria', 'Corte e aterro', true]];
 FIN.splice(1, 0, ['Locação de obra', 'Encaixe de projeto', true]);
 let modo = 'planta', finPlanta = 'planialtimetrico';
 const FIN_PLANTA = { 'Planialtimétrico': 'planialtimetrico', 'Planimétrico cadastral': 'planimetrico', 'Usucapião': 'usucapiao', 'Retificação de área': 'retificacao',
-  'Desmembramento': 'desmembramento', 'Unificação': 'unificacao' };
+  'Desmembramento': 'desmembramento', 'Unificação': 'unificacao', 'Mapa de declividade': 'declividade', 'Volumetria': 'volumetria' };
 const MEM_FIN = { planialtimetrico: '', planimetrico: 'Levantamento topográfico planimétrico cadastral', usucapiao: 'Para fins de usucapião',
-  retificacao: 'Para fins de retificação de área', desmembramento: 'Para fins de desmembramento', unificacao: 'Para fins de unificação de matrículas' };
+  retificacao: 'Para fins de retificação de área', desmembramento: 'Para fins de desmembramento', unificacao: 'Para fins de unificação de matrículas',
+  declividade: 'Mapa de declividade', volumetria: 'Volumetria de corte e aterro' };
 function ajustarFinPlanta() {
   const alt = finPlanta === 'planialtimetrico';
   document.querySelectorAll('.so_alt').forEach(x => x.style.display = alt ? '' : 'none');
@@ -468,6 +500,9 @@ function ajustarFinPlanta() {
   $('c_assin').checked = finPlanta === 'usucapiao' || finPlanta === 'retificacao';
   const parc = finPlanta === 'desmembramento' || finPlanta === 'unificacao';
   $('blocoPartes').style.display = parc ? '' : 'none';
+  $('blocoDecl').style.display = finPlanta === 'declividade' ? '' : 'none';
+  $('blocoVol').style.display = finPlanta === 'volumetria' ? '' : 'none';
+  if (finPlanta === 'declividade' || finPlanta === 'volumetria') document.querySelectorAll('.so_cad').forEach(x => x.style.display = 'none');
   document.querySelectorAll('.so_desm').forEach(x => x.style.display = finPlanta === 'desmembramento' ? '' : 'none');
   $('p_txt').placeholder = finPlanta === 'unificacao' ? 'Mat. 1.234 (182,04): V13, V2, V40, V41\nMat. 5.678 (184,19): V40, V2, V98, V41' : 'Lote 01: V13, V40, V41, V85\nLote 02: V40, V2, V98, V41';
   $('p_tit').textContent = finPlanta === 'unificacao' ? 'Matrículas a unificar (uma por linha: nome (área do registro): pontos em ordem)' : 'Lotes propostos (um por linha: nome: pontos em ordem)';
@@ -574,6 +609,19 @@ $('btnGerar').onclick = async () => {
     cfg.finalidade = finPlanta; cfg.assinaturas_confrontantes = $('c_assin').checked; cfg.carimbo.sem_registro = $('c_semreg').checked;
     if (v('c_atit')) cfg.area_titulo = Number(v('c_atit').replace(/\./g, '').replace(',', '.'));
     if (finPlanta === 'retificacao' && !cfg.area_titulo) { $('errGerar').textContent = 'Na retificação, informe a área do título/matrícula (item 5).'; return; }
+    const numv = t => Number(String(t).replace(',', '.'));
+    if (finPlanta === 'declividade') {
+      cfg.classes = $('d_cls').value === 'pd' ? $('d_lim').value.split(/[,;\s]+/).filter(Boolean).map(numv) : $('d_cls').value;
+      if ($('d_cls').value === 'pd' && !cfg.classes.length) { $('errGerar').textContent = 'Informe os limites das classes do Plano Diretor.'; return; }
+      cfg.equidistancia = numv($('d_eq').value || 1); cfg.curvas = $('d_cv').checked;
+    }
+    if (finPlanta === 'volumetria') {
+      if (!v('v_cota')) { $('errGerar').textContent = 'Informe a cota da plataforma.'; return; }
+      Object.assign(cfg, { plataforma_cota: numv(v('v_cota')), talude_corte: numv($('v_tc').value || 1), talude_aterro: numv($('v_ta').value || 1.5),
+        malha: numv($('v_ma').value || 0.25), estaca: numv($('v_es').value || 5) });
+      if (v('v_plat')) cfg.plataforma = v('v_plat').split(/[,;\s]+/).filter(Boolean);
+      if (v('v_emp')) cfg.empolamento = numv(v('v_emp')); if (v('v_con')) cfg.contracao = numv(v('v_con'));
+    }
     if (finPlanta === 'desmembramento' || finPlanta === 'unificacao') {
       const num = t => Number(String(t).replace(/\./g, '').replace(',', '.'));
       const partes = [];
@@ -601,6 +649,8 @@ $('btnGerar').onclick = async () => {
     if (!r.ok && !j.job) throw new Error(j.detail || j.erro || 'Erro ' + r.status);
     if (j.erro) throw new Error(j.erro);
     mostrar(j);
+    window.semMemorial = finPlanta === 'declividade' || finPlanta === 'volumetria';
+    $('btnMemorial').textContent = window.semMemorial ? 'Confirmar conferência da prancha' : 'Gerar memorial descritivo';
     if (finPlanta !== 'planialtimetrico') { $('chatBox').style.display = 'none'; $('m_fin').value = MEM_FIN[finPlanta]; }
     if (j.lotes && j.lotes.length) $('resumo').innerHTML += `<br>${j.lotes.length} plantas individuais de lote + planta geral (todas no PDF e no pacote ZIP)`;
   } catch (e) { $('errGerar').textContent = e.message; }
@@ -635,6 +685,7 @@ async function baixar(tipo) {
 }
 function liberar(ok) { ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i => $(i).disabled = !ok); $('pagoBox').style.display = ok ? 'block' : 'none';
   ['btnPdf2', 'btnDxf2', 'btnKml2', 'btnKmz2', 'btnMemPdf2', 'btnMemDoc2'].forEach(i => $(i).style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'none' : '');
+  if (window.semMemorial) ['btnMemPdf2', 'btnMemDoc2'].forEach(i => $(i).style.display = 'none');
   $('sigefBtns2').style.display = (typeof modo !== 'undefined' && modo === 'sigef' && window.temSigef) ? 'block' : 'none';
   $('btnZip2').style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'none' : '';
   $('locBtns2').style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'block' : 'none';
