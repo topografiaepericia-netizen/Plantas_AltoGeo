@@ -324,7 +324,7 @@ class Parcelamento:
             situ = [dict(nome=p['nome'].replace('Lote', '').replace('LOTE', '').strip() or p['nome'], coords=p['coords']) for p in self.partes]
             for i, p in enumerate(self.partes):
                 cl = copy.deepcopy(c)
-                cl.update(finalidade='lote', perimetro=p['pontos'], confrontantes=p['conf'], escala=None, folha=None,
+                cl.update(finalidade='lote', perimetro=p['pontos'], confrontantes=p['conf'], escala=None, folha=None, nomes_campo=True,
                           titulo=f"PLANTA INDIVIDUAL – {p['nome'].upper()}", carimbo_titulo=f"PLANTA INDIVIDUAL – {p['nome'].upper()}",
                           memorial_subtitulo=f"{p['nome'].upper()} – DESMEMBRAMENTO",
                           situacao_lotes=[dict(s, atual=(k == i)) for k, s in enumerate(situ)],

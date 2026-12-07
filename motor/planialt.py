@@ -559,13 +559,14 @@ class Prancha:
                         return True
             return False
         # oblíqua: junto ao meio do lado, por fora, inclinada; mais perto do seu lado que de qualquer outro
+        viz = {(i - 1) % n, (i + 1) % n} if seg < 6.0 else set()   # lado curto: os vizinhos encostam nele
         outros = [LineString([F.mm(self.V[k]['E'], self.V[k]['N']), F.mm(self.V[(k + 1) % n]['E'], self.V[(k + 1) % n]['N'])])
-                  for k in range(n) if k != i]
+                  for k in range(n) if k != i and k not in viz]
         meu = LineString([tuple(P), tuple(Q)])
-        for ang in (45, -45, 60, -60, 30, -30, 90):
+        for ang in (45, -45, 60, -60, 30, -30, 90, 0):
             r2 = legivel(rot + ang)
             dd = np.array([math.cos(math.radians(r2)), math.sin(math.radians(r2))])
-            for dist in np.arange(1.2, 8.0, 0.4):
+            for dist in np.arange(1.2, 8.0 if seg >= 6.0 else 12.0, 0.4):
                 for sg in (1, -1):
                     cc = M + nr * sg * dist + dd * 0
                     g = F.caixa(cc[0], cc[1], s, h, r2, 'MC', True, 0.25)

@@ -338,17 +338,18 @@ class PranchaRural(Prancha):
         t1, t2 = f"{fa(l['dist'])} m", f"Az {dms_az(l['az'])}"
         w = max(tw(t1, h, True), tw(t2, h, True))
         meu = LineString([tuple(P), tuple(Q)])
+        viz = {(i - 1) % n, (i + 1) % n} if seg < 6.0 else set()
         outros = [LineString([F.mm(self.V[k]['E'], self.V[k]['N']), F.mm(self.V[(k + 1) % n]['E'], self.V[(k + 1) % n]['N'])])
-                  for k in range(n) if k != i]
+                  for k in range(n) if k != i and k not in viz]
         base = legivel(math.degrees(math.atan2(d[1], d[0])))
-        angs = (0,) if not obliqua else (45, -45, 60, -60, 30, -30, 90)
+        angs = (0,) if not obliqua else (45, -45, 60, -60, 30, -30, 90, 0)
         for ang in angs:
             rot = legivel(base + ang)
             up = np.array([-math.sin(math.radians(rot)), math.cos(math.radians(rot))])
             if not obliqua and w + 1.0 > seg:
                 return False
             for sg in (1, -1):
-                for dist in ((h + 0.9, h + 1.5, h + 2.3) if not obliqua else tuple(np.arange(2.0, 9.0, 0.5))):
+                for dist in ((h + 0.9, h + 1.5, h + 2.3) if not obliqua else tuple(np.arange(2.0, 9.0 if seg >= 6.0 else 13.0, 0.5))):
                     c = M + nr * sg * dist
                     c1, c2 = c + up * (h * 0.75), c - up * (h * 0.75)
                     g1 = F.caixa(c1[0], c1[1], t1, h, rot, 'MC', True, 0.2)
@@ -595,6 +596,7 @@ class PranchaRural(Prancha):
         F.hatch([poly], 'PERIMETRO_FUNDO', (253, 236, 236))
         F.pline(poly, 'PERIMETRO', closed=True)
         n = len(self.V)
+        usados = []
         for gr in self._grupos():                              # confrontante de cada trecho, por fora, sem documento
             l0 = self.per['lados'][gr[0]]
             a_ = np.array(poly[gr[0]])
@@ -608,11 +610,14 @@ class PranchaRural(Prancha):
             if Polygon(poly).contains(Point(*(m + nr * 0.3))):
                 nr = -nr
             rot = legivel(math.degrees(math.atan2(d[1], d[0])))
-            txt = _cabe(l0['conf'], 1.35, 60)
-            c = m + nr * 3.0
-            g = F.caixa(c[0], c[1], txt, 1.35, rot, 'MC', False)
-            if janela.contains(g):
-                F.text(c[0], c[1], txt, 1.35, 'TEXTO_CONFRONTANTES', rot=rot, al='MC', ocupa=False)
+            txt = _cabe(l0['conf'], 1.25, min(60, max(25, float(np.linalg.norm(b_ - a_)) * 1.3)))
+            for off in (3.0, 5.0, 7.0):
+                c = m + nr * off
+                g = F.caixa(c[0], c[1], txt, 1.25, rot, 'MC', False)
+                if janela.contains(g) and not g.intersects(Polygon(poly)) and all(not g.intersects(o) for o in usados):
+                    F.text(c[0], c[1], txt, 1.25, 'TEXTO_CONFRONTANTES', rot=rot, al='MC', ocupa=False)
+                    usados.append(g)
+                    break
         F.text((SB[0] + SB[2]) / 2, SB[1] + 3.5, 'Croqui sem escala – norte para cima', 1.3, al='MC', ocupa=False)
 
     def _altura_situacao(self):

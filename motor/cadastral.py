@@ -68,7 +68,8 @@ class PranchaCadastral(PranchaRural):
             doc = (cf.get('doc') or '').strip()
             mat, cns = (cf.get('matricula') or '').strip(), (cf.get('cns') or '').strip()
             partes = ([f'Mat. {mat}' + (f' – CNS {cns}' if cns else '')] if mat else []) + ([doc] if doc else [])
-            V.append(dict(v=f'V{k + 1:02d}', campo=item if isinstance(item, str) else '', E=E, N=N, Z=Z,
+            nome_v = item if isinstance(item, str) and c.get('nomes_campo') else f'V{k + 1:02d}'
+            V.append(dict(v=nome_v, campo=item if isinstance(item, str) else '', E=E, N=N, Z=Z,
                           conf=nome or (f'Matrícula {mat}' if mat else AP), conf_doc=' – '.join(partes)))
         self.per = calc.perimetro(V, self.epsg)
         for l, v, item in zip(self.per['lados'], V, c['perimetro']):
@@ -93,6 +94,9 @@ class PranchaCadastral(PranchaRural):
         if fin == 'usucapiao' and a > 250:
             self.rel['avisos'].append(f'Área de {fa(a)} m² acima de 250 m²: não cabe usucapião especial urbana (CF, art. 183) – '
                                       'confirmar a modalidade (extraordinária ou ordinária).')
+        if fin == 'lote' and not self.via:
+            self.rel['avisos'].append('Rua e passeio na testada não desenhados: informe a via (alinhamento predial e meio-fio, com as cotas da '
+                                      'planta assinada) para a planta individual seguir o padrão.')
         if fin == 'retificacao' and not c.get('area_titulo'):
             self.rel['pendencias'].append('Área do título/matrícula para o quadro de comparação da retificação.')
         sem = [l['v'] for l in self.per['lados'] if not l['matricula'] and not l['doc_conf'] and not self._eh_publico(l['nome_conf'])]
@@ -151,7 +155,7 @@ class PranchaCadastral(PranchaRural):
                 x += w
             yy -= rh
         c = self.cfg
-        F.text(TB[0] + 2.5, yy - 3.4, f"Sentido horário a partir de V01. SIRGAS 2000 / UTM {val(c, 'fuso')} (MC {val(c, 'mc')}). "
+        F.text(TB[0] + 2.5, yy - 3.4, f"Sentido horário a partir de {self.per['lados'][0]['v']}. SIRGAS 2000 / UTM {val(c, 'fuso')} (MC {val(c, 'mc')}). "
                f"Coordenadas, azimutes, distâncias e área no plano UTM.", 1.35)
         F.text(TB[2] - 2.5, yy - 3.4, f"Área: {fa(self.per['area'])} m²     Perímetro: {fa(self.per['perimetro'])} m", 2.2, al='MR', bold=True)
 
