@@ -8,6 +8,10 @@ Rotas:
   GET  /api/conferencias/{job}        – relatório das conferências
   GET  /api/download/{job}/{tipo}     – PDF/DXF (fase 1: só com a chave ADMIN_TOKEN; fase 2: após o Pix)
 
+  GET  /api/sigef/modelo.csv          – modelo do CSV de vértices (georreferenciamento rural)
+  POST /api/sigef/gerar               – confere os vértices e gera a Planilha Eletrônica do SIGEF (ODS)
+  POST /api/sigef/aceite/{job}        – termo de responsabilidade do credenciado (libera o pagamento)
+
   POST /api/pagar/{job}               – cria a cobrança Pix (Asaas) e devolve o QR Code
   GET  /api/pagamento/{job}           – situação do pagamento (a tela consulta até cair)
   POST /api/asaas/webhook             – aviso automático de pagamento do Asaas
@@ -41,6 +45,7 @@ import leitor                                    # noqa: E402
 from motor.planialt import Prancha               # noqa: E402
 from motor import memorial, conferencia         # noqa: E402
 from motor import locacao, locacao_pdf, kml      # noqa: E402
+from motor import sigef                          # noqa: E402
 from types import SimpleNamespace                # noqa: E402
 from servidor import externos as ext            # noqa: E402
 from servidor import chat                        # noqa: E402
@@ -99,7 +104,9 @@ ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'sai
         'saida/pontos_locacao.dat': 'text/plain', 'saida/pontos_locacao.dxf': 'application/dxf',
         'saida/memorial.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'saida/locacao_pontos.json': 'application/json', 'saida/prancha_aceite.json': 'application/json', 'saida/locacao_conferida.json': 'application/json',
-        'saida/prancha.kml': KML_MIME, 'saida/prancha.kmz': KMZ_MIME, 'saida/locacao.kml': KML_MIME, 'saida/locacao.kmz': KMZ_MIME}
+        'saida/prancha.kml': KML_MIME, 'saida/prancha.kmz': KMZ_MIME, 'saida/locacao.kml': KML_MIME, 'saida/locacao.kmz': KMZ_MIME,
+        'saida/sigef.ods': 'application/vnd.oasis.opendocument.spreadsheet', 'saida/sigef_aceite.json': 'application/json',
+        'saida/sigef_relatorio.json': 'application/json'}
 
 
 def _job_dir(job: str) -> str:
@@ -460,13 +467,18 @@ def download(job: str, tipo: str, request: Request):
                 'loc_dxf': ('locacao.dxf', 'Locacao_de_Obra.dxf', 'application/dxf'),
                 'loc_pontos': (f'pontos_locacao.{pts_ext}', f'Pontos_Locacao.{pts_ext}', 'text/plain'),
                 'loc_kml': ('locacao.kml', 'Locacao_de_Obra.kml', KML_MIME), 'loc_kmz': ('locacao.kmz', 'Locacao_de_Obra.kmz', KMZ_MIME)})
+    ARQ['sigef_ods'] = ('sigef.ods', 'Planilha_SIGEF.ods', 'application/vnd.oasis.opendocument.spreadsheet')
     if tipo not in ARQ:
         raise HTTPException(404, 'Tipo inválido.')
+    if (tipo == 'sigef_ods') != (_tipo_job(d) == 'sigef'):
+        raise HTTPException(404, 'Arquivo não pertence a este trabalho.')
     rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
     if rel['erros']:
         raise HTTPException(409, 'A prancha tem erros bloqueantes e não pode ser baixada.')
     if not _autorizado(request, d):
         raise HTTPException(402, 'Pagamento pendente.')
+    if tipo == 'sigef_ods' and not os.path.exists(os.path.join(d, 'saida', 'sigef_aceite.json')):
+        raise HTTPException(409, 'Confira a tabela de vértices e aceite o termo de responsabilidade antes de baixar a planilha.')
     if tipo == 'loc_pontos' and not os.path.exists(os.path.join(d, 'saida', 'locacao_conferida.json')):
         raise HTTPException(409, 'Confira o encaixe no PDF/DXF e aceite o termo de responsabilidade antes de baixar os pontos para a estação/RTK.')
     arq, nome, mime = ARQ[tipo]
@@ -682,6 +694,91 @@ def locacao_pontos(job: str, request: Request, confirmo: str = Form(''), formato
     return {'ok': True, 'ext': extensao, 'pontos': len(pts), 'formato': locacao.FORMATOS[formato][0]}
 
 
+# ------------------------------------------------------------------ georreferenciamento rural – planilha do SIGEF
+TERMO_SIGEF_VERSAO = 'sigef-2026-12-06'
+TERMO_SIGEF = ('Declaro, como credenciado no INCRA e responsável técnico, que os vértices, coordenadas, precisões, métodos de '
+               'posicionamento, tipos de limite e confrontantes da planilha vêm do meu levantamento e pós-processamento, que '
+               'conferi a planilha gerada e que assumo a responsabilidade técnica pelo georreferenciamento (ART/TRT). '
+               'O Geoprancha é ferramenta de apoio ao preenchimento e não substitui a análise do profissional nem a '
+               'validação do SIGEF.')
+EXT_SIGEF = {'.csv', '.txt'}
+
+
+@app.get('/api/sigef/modelo.csv')
+def sigef_modelo():
+    from fastapi.responses import Response
+    return Response(sigef.MODELO_CSV.encode('utf-8-sig'), media_type='text/csv',
+                    headers={'Content-Disposition': 'attachment; filename="modelo_vertices_sigef.csv"'})
+
+
+@app.post('/api/sigef/gerar')
+async def sigef_gerar(vertices: UploadFile = File(...), config: str = Form(...)):
+    try:
+        cfg = json.loads(config)
+    except Exception:                                        # noqa: BLE001
+        raise HTTPException(400, 'Configuração inválida.')
+    if not _rt_ok(cfg):
+        raise HTTPException(400, 'Informe nome, título e registro do responsável técnico (credenciado).')
+    _limpar_antigos()
+    job = uuid.uuid4().hex
+    pasta = os.path.join(JOBS, job)
+    os.makedirs(os.path.join(pasta, 'saida'))
+    open(os.path.join(pasta, 'tipo.txt'), 'w').write('sigef')
+    arq = await _salvar(vertices, pasta, 'vertices', EXT_SIGEF)
+
+    def _fazer():
+        bruto = open(arq, 'rb').read()
+        try:
+            texto = bruto.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            texto = bruto.decode('latin-1')
+        vs, avisos = sigef.ler_csv(texto)
+        if any(v.get('lat') is None for v in vs):
+            cfg['epsg'] = _epsg_loc({}, cfg)
+        json.dump(cfg, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
+        rel = sigef.gerar(vs, cfg, os.path.join(pasta, 'saida', 'sigef.ods'))
+        rel['avisos'] = avisos + rel['avisos']
+        rel.setdefault('pendencias', [])
+        return rel
+    try:
+        rel = await run_in_threadpool(_fazer)
+    except ValueError as e:
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise HTTPException(422, f'Não foi possível ler os vértices: {e}')
+    except Exception as e:                                   # noqa: BLE001
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise HTTPException(500, f'Falha ao gerar a planilha: {e}')
+    saida = os.path.join(pasta, 'saida')
+    json.dump({k: rel.get(k, []) for k in ('erros', 'avisos', 'pendencias', 'conferencias')},
+              open(os.path.join(saida, 'prancha_conferencias.json'), 'w'), ensure_ascii=False, indent=1)
+    json.dump(rel, open(os.path.join(saida, 'sigef_relatorio.json'), 'w'), ensure_ascii=False, indent=1)
+    threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
+    bloqueada = bool(rel['erros'])
+    return {'job': job, 'ok': not bloqueada, 'bloqueada': bloqueada, 'erros': rel['erros'], 'avisos': rel['avisos'],
+            'pendencias': rel['pendencias'], 'conferencias': rel['conferencias'],
+            'area_sgl': rel.get('area_sgl'), 'perimetro_sgl': rel.get('perimetro_sgl'),
+            'vertices': rel.get('vertices', [])}
+
+
+@app.post('/api/sigef/aceite/{job}')
+def sigef_aceite(job: str, request: Request, confirmo: str = Form(''), termo: str = Form('')):
+    d = _job_dir(job)
+    if _tipo_job(d) != 'sigef':
+        raise HTTPException(400, 'Trabalho não é de georreferenciamento.')
+    if json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))['erros']:
+        raise HTTPException(409, 'A planilha tem erros bloqueantes.')
+    if confirmo != 'sim' or termo != TERMO_SIGEF_VERSAO:
+        raise HTTPException(400, 'Leia e aceite o termo de responsabilidade técnica.')
+    cfg_job = json.load(open(os.path.join(d, 'config.json')))
+    aceite = {'termo_versao': TERMO_SIGEF_VERSAO, 'termo': TERMO_SIGEF, 'responsavel': cfg_job.get('responsavel'),
+              'credenciado': cfg_job.get('credenciado'), 'em': datetime.datetime.now().isoformat(timespec='seconds'),
+              'ip': (request.headers.get('x-forwarded-for') or (request.client.host if request.client else '')).split(',')[0].strip(),
+              'navegador': request.headers.get('user-agent', '')[:200]}
+    json.dump(aceite, open(os.path.join(d, 'saida', 'sigef_aceite.json'), 'w'), ensure_ascii=False)
+    threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
+    return {'ok': True}
+
+
 # ------------------------------------------------------------------ memorial (só depois de o profissional conferir a prancha)
 @app.post('/api/memorial/{job}')
 async def gerar_memorial(job: str, request: Request, confirmo: str = Form(''), finalidade: str = Form('')):
@@ -725,6 +822,8 @@ def _tipo_job(d):
 def _memorial_ok(d):
     if _tipo_job(d) == 'locacao':
         return True
+    if _tipo_job(d) == 'sigef':
+        return os.path.exists(os.path.join(d, 'saida', 'sigef_aceite.json'))
     p = os.path.join(d, 'saida', 'memorial_conferencia.json')
     if not os.path.exists(p):
         return False
@@ -760,7 +859,8 @@ async def pagar(job: str, nome: str = Form(...), cpf_cnpj: str = Form(...), emai
     if rel['erros']:
         raise HTTPException(409, 'A prancha tem erros bloqueantes. Corrija antes de pagar.')
     if not _memorial_ok(d):
-        raise HTTPException(409, 'Gere e confira o memorial descritivo antes do pagamento.')
+        raise HTTPException(409, 'Confira a tabela de vértices e aceite o termo antes do pagamento.' if _tipo_job(d) == 'sigef'
+                            else 'Gere e confira o memorial descritivo antes do pagamento.')
     if any('[A PREENCHER]' in p for p in rel.get('pendencias', [])):
         raise HTTPException(409, 'A prancha ainda tem campos [A PREENCHER]. Preencha todos os dados antes de pagar.')
     doc = ''.join(ch for ch in cpf_cnpj if ch.isdigit())

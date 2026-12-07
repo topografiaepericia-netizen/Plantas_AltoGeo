@@ -73,7 +73,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 </header>
 <main>
 <h1>Novo trabalho</h1>
-<p class="sub">Fase de testes. Disponíveis: planialtimétrico em A3 e locação de obra (encaixe de projeto). As outras finalidades e formatos entram nas próximas etapas.</p>
+<p class="sub">Fase de testes. Disponíveis: planialtimétrico em A3, locação de obra (encaixe de projeto) e planilha do SIGEF (georreferenciamento rural). As outras finalidades e formatos entram nas próximas etapas.</p>
 
 <h2>1. Finalidade e folha</h2>
 <div class="grade" id="finalidades"></div>
@@ -231,6 +231,70 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 </div>
 </div>
 
+<div id="fluxoSigef" style="display:none">
+<div class="card" style="margin-bottom:10px;font-size:13px;color:#444">
+  Gera a <b>Planilha Eletrônica do SIGEF</b> (modelo 1.4 rc5, ODS) a partir dos vértices do seu pós-processamento. O sistema confere
+  método × tipo de limite × precisão pela tabela oficial da planilha, ordena no sentido horário a partir do vértice mais ao norte e
+  numera os códigos a partir do seu próximo número livre. <b>Nenhuma coordenada é alterada</b>: só converte UTM → geográfica SIRGAS 2000.
+</div>
+<h2>2. Vértices (CSV do pós-processamento)</h2>
+<div class="card">
+  <div class="linha">
+    <input type="file" id="s_arq" accept=".csv,.txt">
+    <a id="s_modelo" href="#" style="font-size:13px">Baixar modelo de CSV</a>
+  </div>
+  <p style="font-size:12px;color:#666;margin:6px 0 0">Colunas: nome; tipo (M/P/V); E;N (UTM) ou lat;lon; h (elipsoidal); sigma_e; sigma_n; sigma_h; metodo (ex.: PG6); limite (ex.: LA1) e o confrontante <b>do trecho que sai do vértice</b>: cns; matricula; descritivo. Vértice já certificado do vizinho: informe a coluna codigo com o código dele.</p>
+  <div class="linha" style="margin-top:6px">
+    <label class="campo">Fuso UTM (se as coordenadas forem E/N)<input id="s_fuso" placeholder="22 S"></label>
+  </div>
+</div>
+<h2>3. Códigos dos vértices</h2>
+<div class="card">
+  <div class="linha">
+    <label class="campo">Código do credenciado INCRA *<input id="s_cred" maxlength="4" placeholder="ABCD" style="text-transform:uppercase"></label>
+    <label class="campo">Próximo nº livre – M *<input id="s_pm" type="number" min="1"></label>
+    <label class="campo">Próximo nº livre – P *<input id="s_pp" type="number" min="1"></label>
+    <label class="campo">Próximo nº livre – V *<input id="s_pv" type="number" min="1"></label>
+    <label class="campo">Dígitos do número *<input id="s_dig" type="number" min="1" max="8" value="4"></label>
+  </div>
+  <p style="font-size:12px;color:#666;margin:6px 0 0">Confira os próximos números no seu controle de vértices do SIGEF. Ex.: credenciado ABCD, próximo M = 12, 4 dígitos → ABCD-M-0012.</p>
+</div>
+<h2>4. Identificação do imóvel e do detentor</h2>
+<div class="card">
+  <div class="linha">
+    <label class="campo">Natureza do serviço<select id="s_nat"><option>Particular</option><option>Contrato com Administração Pública</option></select></label>
+    <label class="campo">Nome do detentor *<input id="s_nome"></label>
+    <label class="campo">CPF/CNPJ do detentor *<input id="s_doc" inputmode="numeric"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Denominação do imóvel *<input id="s_den"></label>
+    <label class="campo">Situação<select id="s_sit"><option>Imóvel Registrado</option><option>Área Titulada não Registrada</option><option>Área não Titulada</option></select></label>
+    <label class="campo">Natureza da área<select id="s_nar"></select></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Código do imóvel SNCR (CCIR)<input id="s_sncr" placeholder="000.000.000.000-0"></label>
+    <label class="campo">CNS do cartório<input id="s_cns" placeholder="00.000-0"></label>
+    <label class="campo">Matrícula(s) (separe por vírgula)<input id="s_mat"></label>
+    <label class="campo">Município (igual ao CCIR)<input id="s_mun" placeholder="Itapema-SC"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Denominação da parcela<input id="s_pden" value="Parte 1"></label>
+    <label class="campo">Nº da parcela<input id="s_pnum" type="number" min="1" value="1"></label>
+    <label class="campo">Lado<select id="s_lado"><option>Externo</option><option>Interno</option></select></label>
+  </div>
+</div>
+<h2>5. Responsável técnico e gerar</h2>
+<div class="card">
+  <div class="linha">
+    <label class="campo">Responsável técnico *<input id="s_rtn"></label>
+    <label class="campo">Título *<input id="s_rtt" placeholder="Eng. Agrimensor / Técnico em Agrimensura"></label>
+    <label class="campo">Registro *<input id="s_rtr" placeholder="CREA/SC 000000 ou CFT/CRT 00000000000"></label>
+  </div>
+  <button class="prim" id="s_btnGerar" style="margin-top:8px">Conferir vértices e gerar planilha</button> <span id="s_info" style="font-size:12px;color:#555"></span>
+  <div class="err" id="s_err"></div>
+</div>
+</div>
+
 <div id="resultado" style="display:none">
 <h2>Resultado</h2>
   <div id="pagoBox" style="display:none;position:sticky;top:0;z-index:5;margin:0 0 12px;box-shadow:0 2px 8px rgba(0,0,0,.15);padding:14px;border-radius:8px;background:#e6f4ea;border:2px solid #1e7e34;text-align:center">
@@ -243,6 +307,9 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     <div id="memBtns2" style="margin-top:8px">
       <button id="btnMemPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Memorial PDF</button>
       <button id="btnMemDoc2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Memorial Word</button>
+    </div>
+    <div id="sigefBtns2" style="display:none;margin-top:8px">
+      <button id="btnSigef2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Baixar planilha SIGEF (ODS)</button>
     </div>
     <div id="locBtns2" style="display:none;margin-top:8px">
       <button id="btnLocPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Locação PDF</button>
@@ -298,6 +365,15 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
       <button id="l_btnPontos" class="prim" disabled style="margin-top:8px">Gerar e baixar arquivo de pontos</button>
       <div id="l_ptsRes" style="font-size:12px;margin-top:8px"></div>
     </div>
+    <div id="sigefBox" style="display:none;margin-bottom:12px;padding:12px;border:2px solid var(--marca2);border-radius:8px;background:#f0faf5">
+      <b style="font-size:14px">Conferência da planilha do SIGEF</b>
+      <p style="font-size:12px;color:#555;margin:4px 0">Confira a tabela: ordem (horário, a partir do vértice mais ao norte), códigos, métodos, limites e precisões. Depois que o Pix cair, a planilha ODS é liberada. No LibreOffice com a extensão do SIGEF, use "Adicionar Município" antes de enviar.</p>
+      <div style="overflow:auto;max-height:340px"><table class="tb" id="s_tab" style="white-space:nowrap"></table></div>
+      <label style="display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:8px 0"><input type="checkbox" id="s_ok" style="margin-top:3px">
+        <span><b>Termo de responsabilidade técnica.</b> Declaro, como credenciado no INCRA e responsável técnico, que os vértices, coordenadas, precisões, métodos de posicionamento, tipos de limite e confrontantes da planilha vêm do meu levantamento e pós-processamento, que conferi a planilha gerada e que assumo a responsabilidade técnica pelo georreferenciamento (ART/TRT). O Geoprancha é ferramenta de apoio ao preenchimento e não substitui a análise do profissional nem a validação do SIGEF.</span></label>
+      <button id="s_btnAceite" disabled>Confirmar conferência</button>
+      <div id="s_aceRes" style="font-size:12px;margin-top:8px"></div>
+    </div>
     <div id="pagBox" style="display:none">
       <b style="font-size:14px">Pagamento por Pix – <span id="preco">R$ 67,00</span></b>
       <p id="pagTxt" style="font-size:12px;color:#666;margin:4px 0">A prévia acima tem marca d'água. Depois que o Pix cair, a planta (PDF e DXF) e o memorial descritivo (PDF e Word) sem marca d'água são liberados aqui na hora.</p>
@@ -315,7 +391,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
         <p id="pixStatus" style="font-size:13px;color:#555">Aguardando o pagamento…</p>
       </div>
     </div>
-    <div class="linha" style="margin-top:8px">
+    <div class="linha" id="downLinha" style="margin-top:8px">
       <button id="btnPdf" disabled>Baixar PDF</button>
       <button id="btnDxf" disabled>Baixar DXF</button>
       <button id="btnMemPdf" disabled>Memorial PDF</button>
@@ -335,14 +411,15 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 const API = location.hostname.endsWith('netlify.app') ? 'https://altogeo-motor.onrender.com' : '';   // tela servida pelo próprio servidor (onrender.com ou geoprancha.com.br)
 const $ = id => document.getElementById(id);
 const FIN = [['Planialtimétrico', 'Curvas, cotas e via', true], ['Planimétrico cadastral', 'em breve', false], ['Desmembramento', 'em breve', false],
-  ['Unificação', 'em breve', false], ['Retificação de área', 'em breve', false], ['Usucapião', 'em breve', false], ['Georreferenciamento rural', 'em breve', false],
+  ['Unificação', 'em breve', false], ['Retificação de área', 'em breve', false], ['Usucapião', 'em breve', false], ['Georreferenciamento rural', 'Planilha ODS do SIGEF', true],
   ['Mapa de declividade', 'em breve', false], ['Volumetria', 'em breve', false]];
 FIN.splice(1, 0, ['Locação de obra', 'Encaixe de projeto', true]);
 let modo = 'planta';
 FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.className = 'opc' + (i === 0 ? ' sel' : on ? '' : ' off'); d.innerHTML = `<b>${t}</b><span>${s}</span>`;
   if (on) d.onclick = () => { [...$('finalidades').children].forEach(x => x.classList.remove('sel')); d.classList.add('sel');
-    modo = t === 'Locação de obra' ? 'locacao' : 'planta'; $('fluxoPlanta').style.display = modo === 'planta' ? 'block' : 'none';
-    $('fluxoLoc').style.display = modo === 'locacao' ? 'block' : 'none'; $('resultado').style.display = 'none'; };
+    modo = t === 'Locação de obra' ? 'locacao' : t === 'Georreferenciamento rural' ? 'sigef' : 'planta'; $('fluxoPlanta').style.display = modo === 'planta' ? 'block' : 'none';
+    $('fluxoLoc').style.display = modo === 'locacao' ? 'block' : 'none'; $('fluxoSigef').style.display = modo === 'sigef' ? 'block' : 'none';
+    $('formatos').style.display = modo === 'sigef' ? 'none' : ''; $('resultado').style.display = 'none'; };
   $('finalidades').appendChild(d); });
 ['A4', 'A3', 'A2', 'A1', 'A0'].forEach(f => { const d = document.createElement('div'); d.className = 'opc' + (f === 'A3' ? ' sel' : ' off'); d.style.minWidth = '70px'; d.innerHTML = `<b>${f}</b><span>${f === 'A3' ? 'disponível' : 'em breve'}</span>`; $('formatos').appendChild(d); });
 
@@ -452,7 +529,7 @@ $('btnGerar').onclick = async () => {
 let job = null;
 function lista(id, arr) { const ul = $(id); ul.innerHTML = ''; (arr && arr.length ? arr : ['—']).forEach(s => { const li = document.createElement('li'); li.textContent = s; ul.appendChild(li); }); }
 function mostrar(j) {
-  job = j.job; $('resultado').style.display = 'block';
+  job = j.job; $('resultado').style.display = 'block'; $('imgPrevia').style.display = ''; $('sigefBox').style.display = 'none'; $('downLinha').style.display = '';
   $('imgPrevia').src = API + j.previa + '?t=' + Date.now();
   $('resumo').innerHTML = `<b>${j.bloqueada ? '<span style="color:#c40000">Prancha bloqueada</span>' : '<span class="ok">Prancha aprovada nas conferências</span>'}</b><br>Área ${j.area_m2.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m² · Perímetro ${j.perimetro_m.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m · Escala 1:${j.escala}`;
   lista('lErros', j.erros); lista('lAvisos', j.avisos); lista('lPend', j.pendencias); lista('lConf', j.conferencias);
@@ -471,11 +548,12 @@ async function baixar(tipo) {
   try {
     const r = await fetch(`${API}/api/download/${job}/${tipo}`, { headers: { 'x-admin-token': $('token').value } });
     if (!r.ok) throw new Error(await erroDe(r));
-    const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = ({ loc_pdf: 'Locacao_de_Obra.pdf', loc_dxf: 'Locacao_de_Obra.dxf', loc_pontos: 'Pontos_Locacao.' + (window.locExt || 'csv'), loc_kml: 'Locacao_de_Obra.kml', loc_kmz: 'Locacao_de_Obra.kmz', kml: 'Prancha_Geoprancha.kml', kmz: 'Prancha_Geoprancha.kmz', pdf: 'Prancha_Geoprancha.pdf', dxf: 'Prancha_Geoprancha.dxf', memorial_pdf: 'Memorial_Descritivo.pdf', memorial_docx: 'Memorial_Descritivo.docx' })[tipo]; a.click(); URL.revokeObjectURL(a.href);
+    const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = ({ loc_pdf: 'Locacao_de_Obra.pdf', loc_dxf: 'Locacao_de_Obra.dxf', loc_pontos: 'Pontos_Locacao.' + (window.locExt || 'csv'), loc_kml: 'Locacao_de_Obra.kml', loc_kmz: 'Locacao_de_Obra.kmz', kml: 'Prancha_Geoprancha.kml', kmz: 'Prancha_Geoprancha.kmz', pdf: 'Prancha_Geoprancha.pdf', dxf: 'Prancha_Geoprancha.dxf', memorial_pdf: 'Memorial_Descritivo.pdf', memorial_docx: 'Memorial_Descritivo.docx', sigef_ods: 'Planilha_SIGEF.ods' })[tipo]; a.click(); URL.revokeObjectURL(a.href);
   } catch (e) { $('errDown').textContent = e.message; }
 }
 function liberar(ok) { ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i => $(i).disabled = !ok); $('pagoBox').style.display = ok ? 'block' : 'none';
-  ['btnPdf2', 'btnDxf2', 'btnKml2', 'btnKmz2', 'btnMemPdf2', 'btnMemDoc2'].forEach(i => $(i).style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'none' : '');
+  ['btnPdf2', 'btnDxf2', 'btnKml2', 'btnKmz2', 'btnMemPdf2', 'btnMemDoc2'].forEach(i => $(i).style.display = (typeof modo !== 'undefined' && modo !== 'planta') ? 'none' : '');
+  $('sigefBtns2').style.display = (typeof modo !== 'undefined' && modo === 'sigef') ? 'block' : 'none';
   $('locBtns2').style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'block' : 'none';
   $('locConfBox').style.display = (ok && typeof modo !== 'undefined' && modo === 'locacao') ? 'block' : 'none';
   if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; $('pixBox').style.display = 'none';
@@ -589,7 +667,7 @@ $('l_btnGerar').onclick = async () => {
   $('l_btnGerar').disabled = false; $('l_info2').textContent = '';
 };
 function mostrarLoc(j) {
-  job = j.job; $('resultado').style.display = 'block';
+  job = j.job; $('resultado').style.display = 'block'; $('imgPrevia').style.display = ''; $('sigefBox').style.display = 'none'; $('downLinha').style.display = '';
   if (j.previa) $('imgPrevia').src = API + j.previa + '?t=' + Date.now();
   $('resumo').innerHTML = `<b>${j.bloqueada ? '<span style="color:#c40000">Locação bloqueada</span>' : '<span class="ok">Encaixe conferido</span>'}</b>` +
     (j.rms_mm !== null ? `<br>Resíduo do encaixe: RMS ${j.rms_mm.toLocaleString('pt-BR')} mm · máximo ${j.max_mm.toLocaleString('pt-BR')} mm` : '');
@@ -663,6 +741,69 @@ $('btnLocKml2').onclick = () => baixar('loc_kml'); $('btnLocKmz2').onclick = () 
 $('btnMemPdf').onclick = $('btnMemPdf2').onclick = () => baixar('memorial_pdf');
 $('btnMemDoc').onclick = $('btnMemDoc2').onclick = () => baixar('memorial_docx');
 $('btnDxf').onclick = () => baixar('dxf');
+
+// ---------------- georreferenciamento rural – planilha do SIGEF
+['Assentamento', 'Assentamento Parcela', 'Estrada', 'Ferrovia', 'Floresta Pública', 'Gleba Pública', 'Particular', 'Perímetro Urbano', 'Terra Indígena',
+ 'Terreno de Marinha', 'Terreno Marginal', 'Território Quilombola', 'Unidade de Conservação'].forEach(t => { const o = document.createElement('option'); o.textContent = t; if (t === 'Particular') o.selected = true; $('s_nar').appendChild(o); });
+$('s_modelo').onclick = e => { e.preventDefault(); location.href = API + '/api/sigef/modelo.csv'; };
+const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const nbr = (x, c = 2) => x === null || x === undefined ? '—' : Number(x).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
+function croquiSigef(vs) {          // croqui sem escala, só para conferir ordem e códigos
+  if (!vs.length) return '';
+  const k = Math.cos(vs[0].lat * Math.PI / 180), xs = vs.map(v => v.lon * k), ys = vs.map(v => v.lat);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), W = 800, H = 560, m = 70;
+  const e = Math.min((W - 2 * m) / ((x1 - x0) || 1), (H - 2 * m) / ((y1 - y0) || 1));
+  const P = vs.map((v, i) => [m + (xs[i] - x0) * e, H - m - (ys[i] - y0) * e]);
+  let g = `<rect width="${W}" height="${H}" fill="#fff"/><polygon points="${P.map(p => p.join(',')).join(' ')}" fill="#1FA67A22" stroke="#c40000" stroke-width="2"/>`;
+  P.forEach((p, i) => { const c = vs[i].tipo === 'M' ? '#0B4D3B' : vs[i].tipo === 'V' ? '#FF7A59' : '#1FA67A';
+    g += `<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="${c}"/><text x="${p[0] + 8}" y="${p[1] - 8}" font-family="Arial" font-size="13" fill="#222">${i + 1}. ${esc(vs[i].codigo)}</text>`; });
+  g += `<text x="${W - 20}" y="40" text-anchor="end" font-family="Arial" font-size="14" fill="#555">N ↑ · croqui sem escala</text>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">${g}</svg>`);
+}
+$('s_btnGerar').onclick = async () => {
+  $('s_err').textContent = '';
+  const v = id => $(id).value.trim();
+  const falta = [['s_arq', 'arquivo de vértices'], ['s_cred', 'código do credenciado'], ['s_pm', 'próximo nº M'], ['s_pp', 'próximo nº P'], ['s_pv', 'próximo nº V'],
+    ['s_dig', 'dígitos'], ['s_nome', 'nome do detentor'], ['s_doc', 'CPF/CNPJ'], ['s_den', 'denominação'], ['s_rtn', 'responsável técnico'], ['s_rtt', 'título'], ['s_rtr', 'registro']]
+    .filter(([id]) => id === 's_arq' ? !$(id).files[0] : !v(id)).map(x => x[1]);
+  if (falta.length) { $('s_err').textContent = 'Preencha: ' + falta.join(', ') + '.'; return; }
+  const cfg = { credenciado: v('s_cred').toUpperCase(), proximo: { M: +v('s_pm'), P: +v('s_pp'), V: +v('s_pv') }, digitos: +v('s_dig'), fuso: v('s_fuso'),
+    identificacao: { natureza_servico: v('s_nat'), nome: v('s_nome'), cpf_cnpj: v('s_doc'), denominacao: v('s_den'), situacao: v('s_sit'), natureza_area: v('s_nar'),
+      codigo_sncr: v('s_sncr'), cns: v('s_cns'), matricula: v('s_mat'), municipio: v('s_mun') },
+    parcela: { denominacao: v('s_pden'), numero: +v('s_pnum') || 1, lado: v('s_lado') },
+    responsavel: { nome: v('s_rtn'), titulo: v('s_rtt'), registro: v('s_rtr') } };
+  const fd = new FormData(); fd.append('vertices', $('s_arq').files[0]); fd.append('config', JSON.stringify(cfg));
+  $('s_btnGerar').disabled = true; $('s_info').textContent = 'conferindo vértices e gerando a planilha…';
+  try { const r = await fetch(API + '/api/sigef/gerar', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r)); mostrarSigef(await r.json()); }
+  catch (e) { $('s_err').textContent = e.message; }
+  $('s_btnGerar').disabled = false; $('s_info').textContent = '';
+};
+function mostrarSigef(j) {
+  job = j.job; $('resultado').style.display = 'block';
+  const vs = j.vertices || [];
+  $('imgPrevia').style.display = vs.length ? '' : 'none'; if (vs.length) $('imgPrevia').src = croquiSigef(vs);
+  $('resumo').innerHTML = `<b>${j.bloqueada ? '<span style="color:#c40000">Planilha bloqueada – corrija os erros</span>' : '<span class="ok">Vértices aprovados nas conferências</span>'}</b>` +
+    (j.area_sgl ? `<br>Área SGL ${nbr(j.area_sgl)} m² (${nbr(j.area_sgl / 10000, 4)} ha) · Perímetro ${nbr(j.perimetro_sgl)} m <span style="color:#777">(informativo – o oficial é o calculado pelo SIGEF)</span>` : '');
+  lista('lErros', j.erros); lista('lAvisos', j.avisos); lista('lPend', j.pendencias); lista('lConf', j.conferencias);
+  pararPolling(); liberar(false); $('pixBox').style.display = 'none'; $('pagBox').style.display = 'none';
+  $('memBox').style.display = 'none'; $('chatBox').style.display = 'none'; $('locConfBox').style.display = 'none'; $('downLinha').style.display = 'none';
+  $('sigefBox').style.display = j.bloqueada ? 'none' : 'block';
+  $('s_tab').innerHTML = '<tr><th>#</th><th>Código</th><th>Nome</th><th>Tipo</th><th>Método</th><th>Limite (trecho seguinte)</th><th>σP (m)</th><th>Exigida (m)</th></tr>' +
+    vs.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.codigo)}</td><td>${esc(x.nome)}</td><td>${esc(x.tipo)}</td><td>${esc(x.metodo)}</td><td>${esc(x.limite)}</td><td>${nbr(x.sigma_p)}</td><td>${x.precisao_exigida ? nbr(x.precisao_exigida) : '—'}</td></tr>`).join('');
+  $('s_ok').checked = false; $('s_btnAceite').disabled = true; $('s_aceRes').textContent = '';
+  $('pagTxt').textContent = 'Depois que o Pix cair, a planilha ODS do SIGEF é liberada aqui na hora.';
+  $('btnPagar').disabled = j.bloqueada;
+  $('resultado').scrollIntoView({ behavior: 'smooth' });
+}
+$('s_ok').onchange = () => { $('s_btnAceite').disabled = !$('s_ok').checked; };
+$('s_btnAceite').onclick = async () => {
+  const fd = new FormData(); fd.append('confirmo', $('s_ok').checked ? 'sim' : ''); fd.append('termo', 'sigef-2026-12-06');
+  $('s_btnAceite').disabled = true;
+  try { const r = await fetch(`${API}/api/sigef/aceite/${job}`, { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r));
+    $('s_aceRes').innerHTML = '<span class="ok"><b>✔ Conferência registrada.</b></span>'; $('pagBox').style.display = 'block'; $('pagBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  catch (e) { $('s_aceRes').textContent = e.message; $('s_btnAceite').disabled = false; }
+};
+$('btnSigef2').onclick = () => baixar('sigef_ods');
 </script>
 </body>
 </html>
