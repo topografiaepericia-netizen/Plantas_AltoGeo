@@ -226,8 +226,8 @@ class PranchaRural(Prancha):
         LOTm = Polygon(F.mmv(list(self.LOT.exterior.coords)))
         self.LOTm = LOTm
         F.hatch_geom(LOTm, 'PERIMETRO_FUNDO', (253, 236, 236))
-        g_mm = 25.0                                            # quadrícula com quadrados grandes (~25 mm no papel)
-        gstep = min((x for x in (10, 20, 25, 50, 100, 200, 250, 500, 1000) if x / self.SC >= g_mm), default=1000)
+        g_mm = 50.0                                            # quadrícula com quadrados grandes (~5 cm no papel)
+        gstep = min((x for x in (10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000) if x / self.SC >= g_mm), default=2000)
         self.gstep = gstep
         E0, N0, x0, y0, s = F.janela
         Emin, Emax = E0 + (FR[0] - x0) * s, E0 + (FR[2] - x0) * s
