@@ -110,7 +110,8 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 </div>
 
 <h2>4. Confrontantes (um por lado)</h2>
-<div class="card"><table><thead><tr><th style="width:110px">Lado</th><th>Confrontante (nome, via ou inscrição)</th><th style="width:220px">CPF/CNPJ (opcional)</th></tr></thead><tbody id="tbConf"></tbody></table></div>
+<div class="card"><p style="font-size:12px;color:#666;margin:0 0 6px">Se o confrontante tiver matrícula, informe matrícula e CNS; se não tiver, nome e CPF ou razão social e CNPJ.</p>
+<table><thead><tr><th style="width:100px">Lado</th><th>Confrontante (nome, via ou inscrição)</th><th style="width:170px">CPF/CNPJ</th><th style="width:110px">Matrícula</th><th style="width:100px">CNS</th></tr></thead><tbody id="tbConf"></tbody></table></div>
 
 <h2>5. Dados da planta e do carimbo</h2>
 <div class="card">
@@ -149,9 +150,15 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     <label class="campo">Base<input id="c_base" placeholder="base própria com coordenadas corrigidas pelo IBGE-PPP (SIRGAS 2000)"></label>
   </div>
   <div class="linha">
-    <label class="campo">Ponto da RN (nº do ponto)<input id="c_rn"></label>
-    <label class="campo">Datum vertical<input id="c_dv" placeholder="Datum Vertical de Imbituba/SC"></label>
+    <label class="campo so_alt">Ponto da RN (nº do ponto)<input id="c_rn"></label>
+    <label class="campo so_alt">Datum vertical<input id="c_dv" placeholder="Datum Vertical de Imbituba/SC"></label>
+    <label class="campo">Precisão obtida<input id="c_prec" placeholder="precisão horizontal melhor que 0,05 m"></label>
     <label class="campo">Linha de endereço sob o título<input id="c_local"></label>
+  </div>
+  <div class="linha so_cad" style="display:none">
+    <label class="campo">Área do título / matrícula (m²)<input id="c_atit" inputmode="decimal" placeholder="obrigatória na retificação"></label>
+    <label style="font-size:13px;align-self:end"><input type="checkbox" id="c_semreg"> Imóvel sem registro</label>
+    <label style="font-size:13px;align-self:end"><input type="checkbox" id="c_assin"> Campos de assinatura dos confrontantes</label>
   </div>
   <div class="linha">
     <label class="campo">Imagem da Planta de Situação (Google Earth, opcional)<input type="file" id="arqSit" accept=".png,.jpg,.jpeg"></label>
@@ -429,14 +436,23 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 <script>
 const API = location.hostname.endsWith('netlify.app') ? 'https://altogeo-motor.onrender.com' : '';   // tela servida pelo próprio servidor (onrender.com ou geoprancha.com.br)
 const $ = id => document.getElementById(id);
-const FIN = [['Planialtimétrico', 'Curvas, cotas e via', true], ['Planimétrico cadastral', 'em breve', false], ['Desmembramento', 'em breve', false],
-  ['Unificação', 'em breve', false], ['Retificação de área', 'em breve', false], ['Usucapião', 'em breve', false], ['Imóvel rural (INCRA)', 'Planta, memorial e SIGEF', true],
+const FIN = [['Planialtimétrico', 'Curvas, cotas e via', true], ['Planimétrico cadastral', 'Perímetro, via e tabela', true], ['Desmembramento', 'em breve', false],
+  ['Unificação', 'em breve', false], ['Retificação de área', 'Título × levantado, anuências', true], ['Usucapião', 'Requerente e confinantes', true], ['Imóvel rural (INCRA)', 'Planta, memorial e SIGEF', true],
   ['Mapa de declividade', 'em breve', false], ['Volumetria', 'em breve', false]];
 FIN.splice(1, 0, ['Locação de obra', 'Encaixe de projeto', true]);
-let modo = 'planta';
+let modo = 'planta', finPlanta = 'planialtimetrico';
+const FIN_PLANTA = { 'Planialtimétrico': 'planialtimetrico', 'Planimétrico cadastral': 'planimetrico', 'Usucapião': 'usucapiao', 'Retificação de área': 'retificacao' };
+const MEM_FIN = { planialtimetrico: '', planimetrico: 'Levantamento topográfico planimétrico cadastral', usucapiao: 'Para fins de usucapião', retificacao: 'Para fins de retificação de área' };
+function ajustarFinPlanta() {
+  const alt = finPlanta === 'planialtimetrico';
+  document.querySelectorAll('.so_alt').forEach(x => x.style.display = alt ? '' : 'none');
+  document.querySelectorAll('.so_cad').forEach(x => x.style.display = alt ? 'none' : '');
+  $('c_assin').checked = finPlanta === 'usucapiao' || finPlanta === 'retificacao';
+}
 FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.className = 'opc' + (i === 0 ? ' sel' : on ? '' : ' off'); d.innerHTML = `<b>${t}</b><span>${s}</span>`;
   if (on) d.onclick = () => { [...$('finalidades').children].forEach(x => x.classList.remove('sel')); d.classList.add('sel');
-    modo = t === 'Locação de obra' ? 'locacao' : t === 'Imóvel rural (INCRA)' ? 'sigef' : 'planta'; $('fluxoPlanta').style.display = modo === 'planta' ? 'block' : 'none';
+    modo = t === 'Locação de obra' ? 'locacao' : t === 'Imóvel rural (INCRA)' ? 'sigef' : 'planta';
+    if (FIN_PLANTA[t]) { finPlanta = FIN_PLANTA[t]; ajustarFinPlanta(); } $('fluxoPlanta').style.display = modo === 'planta' ? 'block' : 'none';
     $('fluxoLoc').style.display = modo === 'locacao' ? 'block' : 'none'; $('fluxoSigef').style.display = modo === 'sigef' ? 'block' : 'none';
     $('formatos').style.display = modo === 'sigef' ? 'none' : ''; $('resultado').style.display = 'none'; };
   $('finalidades').appendChild(d); });
@@ -504,12 +520,12 @@ $('btnLimparPt').onclick = () => { ordem = []; desenhar(); tabela(); };
 window.addEventListener('resize', () => dados && desenhar());
 
 function tabela() {
-  const tb = $('tbConf'); const antigos = [...tb.querySelectorAll('tr')].map(tr => [tr.querySelector('.cn').value, tr.querySelector('.cd').value]);
+  const tb = $('tbConf'); const antigos = [...tb.querySelectorAll('tr')].map(tr => [tr.querySelector('.cn').value, tr.querySelector('.cd').value, tr.querySelector('.cm').value, tr.querySelector('.cc').value]);
   tb.innerHTML = '';
   ordem.forEach((n, i) => {
     const tr = document.createElement('tr'); const a = 'V' + String(i + 1).padStart(2, '0'), b = 'V' + String((i + 1) % ordem.length + 1).padStart(2, '0');
-    tr.innerHTML = `<td>${a} – ${b}</td><td><input class="cn"></td><td><input class="cd"></td>`;
-    if (antigos[i]) { tr.querySelector('.cn').value = antigos[i][0]; tr.querySelector('.cd').value = antigos[i][1]; }
+    tr.innerHTML = `<td>${a} – ${b}</td><td><input class="cn"></td><td><input class="cd"></td><td><input class="cm"></td><td><input class="cc"></td>`;
+    if (antigos[i]) { ['.cn', '.cd', '.cm', '.cc'].forEach((q, k) => tr.querySelector(q).value = antigos[i][k]); }
     tb.appendChild(tr);
   });
 }
@@ -523,13 +539,19 @@ $('btnGerar').onclick = async () => {
   const [epsg, fuso, mc] = $('c_fuso').value.split('|');
   const v = id => $(id).value.trim() || null;
   const cfg = Object.assign({
-    epsg: +epsg, fuso, mc, perimetro: ordem, escala: 250,
-    confrontantes: [...$('tbConf').querySelectorAll('tr')].map(tr => ({ nome: tr.querySelector('.cn').value.trim() || null, doc: tr.querySelector('.cd').value.trim() })),
+    epsg: +epsg, fuso, mc, perimetro: ordem, escala: finPlanta === 'planialtimetrico' ? 250 : undefined,
+    confrontantes: [...$('tbConf').querySelectorAll('tr')].map(tr => ({ nome: tr.querySelector('.cn').value.trim() || null, doc: tr.querySelector('.cd').value.trim(),
+      matricula: tr.querySelector('.cm').value.trim(), cns: tr.querySelector('.cc').value.trim() })),
     rn: v('c_rn'), local_linha: v('c_local'),
-    levantamento_info: { metodo: v('c_met'), data: v('c_datalev'), base: v('c_base'), datum_vertical: v('c_dv'), precisao: null },
+    levantamento_info: { metodo: v('c_met'), data: v('c_datalev'), base: v('c_base'), datum_vertical: v('c_dv'), precisao: v('c_prec') },
     carimbo: { proprietario: v('c_prop'), proprietario_doc: v('c_propdoc') || '', endereco: v('c_end'), municipio: v('c_mun'), matricula: v('c_mat'), cns: v('c_cns'),
       inscricao: v('c_insc'), art: v('c_art'), data: v('c_data'), data_levantamento: v('c_datalev') }
   }, av);
+  if (finPlanta !== 'planialtimetrico') {
+    cfg.finalidade = finPlanta; cfg.assinaturas_confrontantes = $('c_assin').checked; cfg.carimbo.sem_registro = $('c_semreg').checked;
+    if (v('c_atit')) cfg.area_titulo = Number(v('c_atit').replace(/\./g, '').replace(',', '.'));
+    if (finPlanta === 'retificacao' && !cfg.area_titulo) { $('errGerar').textContent = 'Na retificação, informe a área do título/matrícula (item 5).'; return; }
+  }
   cfg.responsavel = { nome: v('r_nome'), titulo: v('r_tit'), registro: v('r_reg'),
     empresa: v('r_emp'), contato: v('r_cont') };
   const fd = new FormData(); fd.append('levantamento', $('arq').files[0]); fd.append('config', JSON.stringify(cfg));
@@ -541,6 +563,7 @@ $('btnGerar').onclick = async () => {
     if (!r.ok && !j.job) throw new Error(j.detail || j.erro || 'Erro ' + r.status);
     if (j.erro) throw new Error(j.erro);
     mostrar(j);
+    if (finPlanta !== 'planialtimetrico') { $('chatBox').style.display = 'none'; $('m_fin').value = MEM_FIN[finPlanta]; }
   } catch (e) { $('errGerar').textContent = e.message; }
   $('btnGerar').disabled = false; $('infoGerar').textContent = '';
 };

@@ -47,19 +47,20 @@ def roteiro(pr):
 
     # 1. identificação
     prop = _v(k, 'proprietario') + (f" – {k['proprietario_doc']}" if k.get('proprietario_doc') else '')
-    mat = _v(k, 'matricula')
+    mat = (k.get('matricula') or 'Imóvel sem registro') if k.get('sem_registro') else _v(k, 'matricula')
     B.append(('h', '1. IDENTIFICAÇÃO'))
+    extra = [('Área do título / matrícula', f"{fa(float(c['area_titulo']))} m²")] if c.get('area_titulo') else []
     B.append(('ficha', [
         ('Finalidade', finalidade),
-        ('Proprietário(a)', prop),
+        ('Requerente' if c.get('rotulo_proprietario') == 'REQUERENTE' else 'Proprietário(a)', prop),
         ('Endereço', _v(k, 'endereco')),
         ('Município / UF', _v(k, 'municipio')),
         ('Matrícula / Registro de Imóveis', mat),
-        ('CNS do cartório', _v(k, 'cns')),
+        ('CNS do cartório', k.get('cns') or ('–' if k.get('sem_registro') else _v(k, 'cns'))),
         ('Inscrição imobiliária', _v(k, 'inscricao')),
         ('Área levantada', f'{fa(area)} m²' + (f' ({fa(area / 10000)} ha)' if c.get('rural') else '')),
         ('Perímetro levantado', f'{fa(perim)} m'),
-    ]))
+    ] + extra))
 
     # 2. referências técnicas
     B.append(('h', '2. REFERÊNCIAS TÉCNICAS'))
@@ -142,8 +143,25 @@ def roteiro(pr):
     else:
         linhas_rt = [RT_ALTO[0], RT_ALTO[1], RT_ALTO[2] + (f" • ART/TRT nº {k['art']}" if k.get('art') else f' • ART/TRT nº {AP}')]
     B.append(('assin', linhas_rt))
-    B.append(('assin', [_v(k, 'proprietario'), 'Proprietário(a)' + (f" – {k['proprietario_doc']}" if k.get('proprietario_doc') else '')]))
+    rot = 'Requerente' if c.get('rotulo_proprietario') == 'REQUERENTE' else 'Proprietário(a)'
+    B.append(('assin', [_v(k, 'proprietario'), rot + (f" – {k['proprietario_doc']}" if k.get('proprietario_doc') else '')]))
+    B += _assin_confrontantes(c, pr.per['lados'])
     return B
+
+
+def _assin_confrontantes(c, L):
+    """campos de assinatura dos confrontantes particulares (anuência / confinantes), um por pessoa"""
+    if not c.get('assinaturas_confrontantes'):
+        return []
+    from .rural import PranchaRural
+    out, vistos = [], []
+    for l in L:
+        item = (l['conf'], l.get('conf_doc', ''))
+        if item in vistos or (PranchaRural._eh_publico(l.get('nome_conf') or l['conf']) and not l.get('doc_conf')):
+            continue
+        vistos.append(item)
+        out.append(('assin', [item[0], 'Confrontante' + (f' – {item[1]}' if item[1] else '')]))
+    return out
 
 
 def _conf_txt(l):
@@ -226,15 +244,8 @@ def roteiro_rural(pr):
         linhas_rt = [RT_ALTO[0], RT_ALTO[1], RT_ALTO[2] + (f" • ART/TRT nº {k['art']}" if k.get('art') else f' • ART/TRT nº {AP}')]
     B.append(('assin', linhas_rt))
     B.append(('assin', [_v(k, 'proprietario'), 'Proprietário(a)' + (f" – {k['proprietario_doc']}" if k.get('proprietario_doc') else '')]))
-    if c.get('assinaturas_confrontantes', True):
-        from .rural import PranchaRural
-        vistos = []
-        for l in L:
-            item = (l['conf'], l.get('conf_doc', ''))
-            if item in vistos or (PranchaRural._eh_publico(l.get('nome_conf', '')) and not l.get('doc_conf')):
-                continue
-            vistos.append(item)
-            B.append(('assin', [item[0], 'Confrontante' + (f' – {item[1]}' if item[1] else '')]))
+    c.setdefault('assinaturas_confrontantes', True)
+    B += _assin_confrontantes(c, L)
     return B
 
 

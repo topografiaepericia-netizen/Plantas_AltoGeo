@@ -21,7 +21,7 @@ from motor.calc import fa
 from motor.folha import Folha, legivel, tw
 from motor.planialt import AP, RED, Prancha, _cabe, _quadro, _quebra, val
 
-ESCALAS_R = (250, 500, 750, 1000, 1500, 2000, 2500, 5000, 7500, 10000, 15000, 20000)
+ESCALAS_R = (200, 250, 500, 750, 1000, 1500, 2000, 2500, 5000, 7500, 10000, 15000, 20000)
 FOLHAS = (('A2', 594.0, 420.0), ('A1', 841.0, 594.0), ('A0', 1189.0, 841.0))
 LIMITE_NOME = {'LA1': 'Cerca', 'LA2': 'Muro', 'LA3': 'Estrada', 'LA4': 'Vala', 'LA5': 'Canal', 'LA6': 'Linha ideal',
                'LA7': 'Limite artificial não tipificado', 'LN1': 'Corpo d’água ou curso d’água', 'LN2': 'Linha de cumeada',
@@ -43,6 +43,12 @@ def dms_az(a):
 
 
 class PranchaRural(Prancha):
+    FOLHAS = FOLHAS
+
+    def _escala_alvo(self):
+        ha = self.per['area'] / 10000
+        return 2500 if ha <= 50 else 5000 if ha <= 500 else 10000   # escala desejada; folha maior só se precisar
+
     """cfg: vertices (lista lida do CSV), epsg (UTM do desenho), certificacao (bool), credenciado/proximo/digitos,
     carimbo, responsavel, levantamento_info, titulo, area_titulo (opcional), situacao_img, assinaturas_confrontantes"""
 
@@ -137,10 +143,9 @@ class PranchaRural(Prancha):
         h_tab = 6.0 + 5.2 + n * rh + 7.0
         assin = self.cfg.get('assinaturas_confrontantes', True)
         x0, y0, x1, y1 = self.LOT.bounds
-        ha = self.per['area'] / 10000
-        alvo = 2500 if ha <= 50 else 5000 if ha <= 500 else 10000   # escala desejada; folha maior só se precisar
+        alvo = self._escala_alvo()
         escolha = None
-        for nome, W, H in FOLHAS:
+        for nome, W, H in self.FOLHAS:
             LX1 = W - 174.0
             base_tab = 10.0 + 47.0 + 5.0 + (43.0 if assin else 0.0)
             topo_tab = base_tab + h_tab
@@ -168,7 +173,7 @@ class PranchaRural(Prancha):
         self.RC0, self.RC1 = LX1 + 5.0, W - 10.0
         self._escala_e_janela()
         self._planta_rural()
-        self._tabela_rural(base_tab, topo_tab, rh)
+        self._tabela(base_tab, topo_tab, rh)
         if assin:
             self._assinaturas((25.0, base_tab - 5.0 - 38.0, LX1, base_tab - 5.0))
         self._notas_rural((25.0, 10.0, LX1 - 115.0, 57.0))
@@ -181,9 +186,22 @@ class PranchaRural(Prancha):
         self._quadro_areas(qa)
         h_conf = 9.0 + 7.5 * len(self._grupos())
         topo_conf = max(topo_tab, qa[3] + 5.0 + h_conf)       # alinhado com o topo da tabela quando couber
+        h_sit = self._altura_situacao()
+        sse = None
+        if h_sit:
+            base_sit = H - 10.0 - h_sit                       # quadro da imagem na proporção dela, encostado no topo
+            sobra = base_sit - 5.0 - topo_conf
+            if sobra >= 55.0:                                 # espaço de sobra: Situação sem escala (vetorial) entre os quadros
+                sse = (self.RC0, topo_conf + 5.0, self.RC1, base_sit - 5.0)
+            elif sobra > 0:
+                topo_conf = base_sit - 5.0
         cb = (self.RC0, qa[3] + 5.0, self.RC1, topo_conf)
         self._confrontacoes_rural(cb)
-        self._situacao_rural((self.RC0, cb[3] + 5.0, self.RC1, H - 10.0))
+        if sse:
+            self._situacao_sem_escala(sse)
+            self._situacao_rural((self.RC0, sse[3] + 5.0, self.RC1, H - 10.0))
+        else:
+            self._situacao_rural((self.RC0, cb[3] + 5.0, self.RC1, H - 10.0))
         self._conferir_layout()
 
     def _escala_e_janela(self):
@@ -215,6 +233,7 @@ class PranchaRural(Prancha):
             F.line(F.mm(Eg, Nmin), F.mm(Eg, Nmax), 'GRADE_UTM')
         for Ng in np.arange(math.ceil(Nmin / gstep) * gstep, Nmax, gstep):
             F.line(F.mm(Emin, Ng), F.mm(Emax, Ng), 'GRADE_UTM')
+        self._desenhar_via()
         F.pline(list(LOTm.exterior.coords), 'PERIMETRO', closed=True)
         F.hard.append(LOTm.exterior)
         for vv, l in zip(self.V, self.per['lados']):
@@ -275,6 +294,9 @@ class PranchaRural(Prancha):
                     break
             if not feito:
                 self.rel['erros'].append(f"Nome do vértice {v['v']} sem espaço junto ao vértice.")
+
+    def _desenhar_via(self):
+        pass
 
     def _txt_medida(self, l):
         return f"{fa(l['dist'])} m – Az {dms_az(l['az'])}"     # distância horizontal e azimute geodésico em todos os lados
@@ -389,7 +411,7 @@ class PranchaRural(Prancha):
                 self.rel['erros'].append(f"Confrontante do trecho {l0['v']} sem espaço na planta.")
 
     # ---------------------------------------------------------------- tabela analítica (padrão INCRA)
-    def _tabela_rural(self, y0, y1, rh):
+    def _tabela(self, y0, y1, rh):
         F = self.F
         TB = (25.0, y0, self.RC0 - 5.0, y1)
         y = _quadro(F, *TB, 'TABELA ANALÍTICA – VÉRTICES, AZIMUTES GEODÉSICOS E DISTÂNCIAS (SIRGAS 2000)')
@@ -517,6 +539,57 @@ class PranchaRural(Prancha):
             F.text(bx + 13, by, _cabe(txt, 1.45, VB[2] - bx - 15), 1.45)
 
     # ---------------------------------------------------------------- coluna direita
+    def _situacao_sem_escala(self, SB):
+        """croqui vetorial do imóvel com as vias e os confrontantes, sem escala, norte para cima"""
+        F = self.F
+        y = _quadro(F, *SB, 'SITUAÇÃO – SEM ESCALA')
+        x0, y0, x1, y1 = SB[0] + 6, SB[1] + 9, SB[2] - 6, y - 6
+        P = [(v['E'], v['N']) for v in self.V]
+        ex = [P] + [ln for ln in getattr(self, 'via', {}).values()]
+        bx0, by0, bx1, by1 = self.LOT.bounds
+        cx, cy = (bx0 + bx1) / 2, (by0 + by1) / 2
+        k = min((x1 - x0) / ((bx1 - bx0) * 1.9 or 1), (y1 - y0) / ((by1 - by0) * 1.9 or 1))
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        T = lambda p: (mx + (p[0] - cx) * k, my + (p[1] - cy) * k)
+        janela = box(x0 - 4, y0 - 4, x1 + 4, y1 + 4)
+        for nome, ln in getattr(self, 'via', {}).items():
+            g = LineString([T(p) for p in ln]).intersection(janela)
+            for parte in (getattr(g, 'geoms', None) or [g]):
+                if not parte.is_empty and parte.geom_type == 'LineString':
+                    F.pline(list(parte.coords), 'MEIO_FIO' if 'meio_fio' in nome else 'ALINHAMENTO_PREDIAL')
+        poly = [T(p) for p in P]
+        F.hatch([poly], 'PERIMETRO_FUNDO', (253, 236, 236))
+        F.pline(poly, 'PERIMETRO', closed=True)
+        n = len(self.V)
+        for gr in self._grupos():                              # confrontante de cada trecho, por fora, sem documento
+            l0 = self.per['lados'][gr[0]]
+            a_ = np.array(poly[gr[0]])
+            b_ = np.array(poly[(gr[-1] + 1) % n])
+            m = (a_ + b_) / 2
+            d = b_ - a_
+            if np.linalg.norm(d) < 1e-6:
+                continue
+            d = d / np.linalg.norm(d)
+            nr = np.array([d[1], -d[0]])
+            if Polygon(poly).contains(Point(*(m + nr * 0.3))):
+                nr = -nr
+            rot = legivel(math.degrees(math.atan2(d[1], d[0])))
+            txt = _cabe(l0['conf'], 1.35, 60)
+            c = m + nr * 3.0
+            g = F.caixa(c[0], c[1], txt, 1.35, rot, 'MC', False)
+            if janela.contains(g):
+                F.text(c[0], c[1], txt, 1.35, 'TEXTO_CONFRONTANTES', rot=rot, al='MC', ocupa=False)
+        F.text((SB[0] + SB[2]) / 2, SB[1] + 3.5, 'Croqui sem escala – norte para cima', 1.3, al='MC', ocupa=False)
+
+    def _altura_situacao(self):
+        img = self.cfg.get('situacao_img')
+        if not img or not os.path.exists(os.path.join(self.base, img)):
+            return None
+        from PIL import Image
+        with Image.open(os.path.join(self.base, img)) as im:
+            W, H = im.size
+        return (self.RC1 - self.RC0 - 5.0) * H / W + 7.0 + 8.5     # imagem + título + legenda
+
     def _situacao_rural(self, LB):
         F, c = self.F, self.cfg
         y = _quadro(F, *LB, 'PLANTA DE SITUAÇÃO E LOCALIZAÇÃO')
@@ -525,15 +598,16 @@ class PranchaRural(Prancha):
         if img and os.path.exists(os.path.join(self.base, img)):
             from PIL import Image
             path = os.path.join(self.base, img)
-            with Image.open(path) as im:
+            with Image.open(path) as im:                     # imagem inteira (sem cortar o imóvel), centrada no quadro
                 W, H = im.size
-                ar = (x1 - x0) / (y1 - y0)
-                im2 = im.crop(((W - int(H * ar)) // 2, 0, (W - int(H * ar)) // 2 + int(H * ar), H)) if W / H > ar else \
-                    im.crop((0, (H - int(W / ar)) // 2, W, (H - int(W / ar)) // 2 + int(W / ar)))
                 out = os.path.join(self.saida_dir, 'Situacao_Localizacao.jpg')
-                im2.convert('RGB').save(out, quality=93)
-            F.image(out, x0, y0, x1 - x0, y1 - y0)
-            F.rect(x0, y0, x1, y1, 'SITUACAO')
+                im.convert('RGB').save(out, quality=93)
+            bw, bh = x1 - x0, y1 - y0
+            k = min(bw / W, bh / H)
+            iw, ih = W * k, H * k
+            ix, iy = x0 + (bw - iw) / 2, y0 + (bh - ih) / 2
+            F.image(out, ix, iy, iw, ih)
+            F.rect(ix, iy, ix + iw, iy + ih, 'SITUACAO')
             F.text((LB[0] + LB[2]) / 2, LB[1] + 3, c.get('situacao_legenda', 'Imagem de satélite – sem escala'), 1.35, al='MC')
         else:
             F.text((x0 + x1) / 2, (y0 + y1) / 2, AP + ' – imagem de satélite', 1.6, 'PRANCHA_PENDENCIAS', al='MC', rgb=RED)

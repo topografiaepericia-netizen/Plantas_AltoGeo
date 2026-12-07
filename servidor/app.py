@@ -49,6 +49,7 @@ from motor import memorial, conferencia         # noqa: E402
 from motor import locacao, locacao_pdf, kml      # noqa: E402
 from motor import sigef                          # noqa: E402
 from motor.rural import PranchaRural             # noqa: E402
+from motor.cadastral import PranchaCadastral, FIN as CAD_FIN   # noqa: E402
 from types import SimpleNamespace                # noqa: E402
 from servidor import externos as ext            # noqa: E402
 from servidor import chat                        # noqa: E402
@@ -300,7 +301,7 @@ def _gerar_sync(job, pasta, cfg):
     if not _rt_ok(cfg):
         raise ValueError(RT_MSG)
     json.dump(cfg, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
-    pr = Prancha(cfg, pasta)
+    pr = PranchaCadastral(cfg, pasta) if cfg.get('finalidade') in CAD_FIN else Prancha(cfg, pasta)
     pdf, dxf, rel = pr.gerar(os.path.join(pasta, 'saida'), 'prancha')
     _previa(pdf, os.path.join(pasta, 'previa.jpg'))
     _salvar_dados_memorial(pr, os.path.join(pasta, 'saida', 'dados_memorial.json'))

@@ -803,11 +803,16 @@ class Prancha:
         F, c, FR = self.F, self.cfg, self.FR
         F.text(FR[0] + 4, FR[1] + 12, c.get('titulo', 'PLANTA PLANIALTIMÉTRICA CADASTRAL GEORREFERENCIADA'), 3.0, 'PRANCHA_TITULOS', bold=True)
         F.text(FR[0] + 4, FR[1] + 5, val(c, 'local_linha'), 1.8, rgb=RED if c.get('local_linha') is None else None)
-        F.text(FR[0] + 192, FR[1] + 12.5, f'ESCALA 1:{self.esc}', 2.6, 'PRANCHA_TITULOS', bold=True)
-        gx, gy = FR[0] + 192, FR[1] + 5.0
         passo_m = {100: 1, 200: 2, 250: 3, 500: 5, 750: 10, 1000: 10, 1500: 20, 2000: 20, 2500: 25, 5000: 50,
                    7500: 100, 10000: 100, 15000: 200, 20000: 250}[self.esc]
         L = passo_m / self.SC
+        gx, gy = FR[0] + 192, FR[1] + 5.0
+        if gx + 4 * L + 5 > FR[2]:                       # quadro da planta mais estreito: escala encostada à direita
+            gx = FR[2] - 4 * L - 8
+            fim_tit = FR[0] + 4 + max(tw(c.get('titulo', ''), 3.0, True), tw(str(c.get('local_linha') or ''), 1.8))
+            if gx < fim_tit + 4:
+                self.rel['erros'].append('Título encosta na escala gráfica.')
+        F.text(gx, FR[1] + 12.5, f'ESCALA 1:{self.esc}', 2.6, 'PRANCHA_TITULOS', bold=True)
         for k in range(4):
             x0 = gx + k * L
             if k % 2 == 0:
@@ -1063,7 +1068,7 @@ class Prancha:
         prop = val(k_, 'proprietario')
         if k_.get('proprietario_doc'):
             prop += ' – ' + k_['proprietario_doc']
-        campo(RC0, RC1, 'PROPRIETÁRIO(A):', prop, 24)
+        campo(RC0, RC1, c.get('rotulo_proprietario', 'PROPRIETÁRIO(A)') + ':', prop, 24)
         y -= fh
         campo(RC0, RC1, 'ENDEREÇO:', val(k_, 'endereco'), 24)
         y -= fh
@@ -1078,7 +1083,7 @@ class Prancha:
             campo(mid, RC1, a2, b2, 19)
             y -= fh
         F.line((mid, y), (mid, KB[1]))
-        F.text((RC0 + mid) / 2, y - 2.6, 'PROPRIETÁRIO(A)', 1.5, 'PRANCHA_TITULOS', al='MC', bold=True)
+        F.text((RC0 + mid) / 2, y - 2.6, c.get('rotulo_proprietario', 'PROPRIETÁRIO(A)'), 1.5, 'PRANCHA_TITULOS', al='MC', bold=True)
         F.text((mid + RC1) / 2, y - 2.6, 'RESPONSÁVEL TÉCNICO', 1.5, 'PRANCHA_TITULOS', al='MC', bold=True)
         sy = KB[1] + 7.0
         livre = y - 4.5 - sy
