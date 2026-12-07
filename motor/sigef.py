@@ -163,13 +163,16 @@ def preparar(vertices, cfg):
 
     # 4) códigos INCRA
     cred = str(cfg.get('credenciado', '')).strip().upper()
-    if not re.fullmatch(r'[A-Z0-9]{4}', cred):
-        rel['erros'].append('Código de credenciado INCRA inválido (4 caracteres, ex.: ABCD).')
+    if not re.fullmatch(r'[A-Z0-9]{3,4}', cred):      # 3 caracteres: credenciados antes do SIGEF (MTGIR 2ª ed., 1.3.3)
+        rel['erros'].append('Código de credenciado INCRA inválido (4 caracteres, ex.: ABCD; 3 para credenciados antigos).')
     prox = {t: int(cfg.get('proximo', {}).get(t, 1)) for t in TIPOS_VERTICE}
     dig = int(cfg.get('digitos', 4))
     for v in pts:
         t = str(v.get('tipo', '')).upper()
         v['tipo'] = t
+        if t == 'O' and v.get('codigo'):
+            rel['avisos'].append(f"{v['codigo']}: vértice tipo O (norma antiga) mantido – só vale para vértice já certificado do vizinho.")
+            continue
         if t not in TIPOS_VERTICE:
             rel['erros'].append(f"Vértice {v.get('nome')}: tipo '{t}' inválido (use M, P ou V).")
             continue
@@ -178,7 +181,7 @@ def preparar(vertices, cfg):
             prox[t] += 1
     codigos = [v.get('codigo') for v in pts]
     for c in codigos:
-        if c and not re.fullmatch(r'[A-Z0-9]{4}-[MPV]-[A-Z0-9]+', c):
+        if c and not re.fullmatch(r'[A-Z0-9]{3,4}-[MPVO]-[A-Z0-9]+', c):   # O: vértice antigo de imóvel já certificado
             rel['erros'].append(f'Código de vértice fora do padrão: {c}')
         elif c and cred and not c.startswith(cred + '-'):
             rel['avisos'].append(f'{c}: código de outro credenciado, mantido como veio. Só use para vértice já certificado '
@@ -208,7 +211,7 @@ def preparar(vertices, cfg):
             continue
         sp = math.hypot(float(v['sigma_n']), float(v['sigma_e']))
         v['sigma_p'] = sp
-        if met in METODOS_PLANILHA:
+        if met in METODOS_PLANILHA and v['tipo'] != 'O':
             exig, ok = precisao_exigida(met, v['tipo'], [lim, lim_ant])
             if not ok and (met, lim, v['tipo']) not in EXCECOES:
                 rel['erros'].append(f'{nome}: combinação método {met} × limite {lim} × vértice {v["tipo"]} não é aceita pelo SIGEF.')
@@ -397,7 +400,7 @@ def ler_csv(texto):
             v = {'nome': g('nome') or f'L{nl}', 'codigo': g('codigo').upper(), 'tipo': g('tipo').upper(),
                  'metodo': g('metodo').upper(), 'limite': g('limite').upper(),
                  'cns': g('cns'), 'matricula': g('matricula'), 'descritivo': g('descritivo')}
-            if not v['tipo'] and re.fullmatch(r'[A-Z0-9]{4}-[MPV]-[A-Z0-9]+', v['codigo']):
+            if not v['tipo'] and re.fullmatch(r'[A-Z0-9]{3,4}-[MPVO]-[A-Z0-9]+', v['codigo']):
                 v['tipo'] = v['codigo'].split('-')[1]
             for k in ('h', 'sigma_e', 'sigma_n', 'sigma_h'):
                 v[k] = _num_txt(g(k)) if g(k) else None
