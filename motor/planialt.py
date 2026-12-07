@@ -1034,11 +1034,23 @@ class Prancha:
         rt = c.get('responsavel')                                # planta vendida: dados do profissional comprador, sem ALTO GEO
         if rt:
             nome_rt = val(rt, 'nome')
-            linhas_rt = [nome_rt, val(rt, 'titulo'), val(rt, 'registro')] + [x for x in (rt.get('empresa'), rt.get('contato')) if x]
-            F.text(RC0 + 3, top - 2.6, 'RESPONSÁVEL TÉCNICO', 1.25, 'PRANCHA_TITULOS', bold=True)
+            contato = ' – '.join(x for x in (rt.get('telefone'), rt.get('email'), rt.get('contato')) if x)
+            linhas_rt = [x for x in (rt.get('empresa'),) if x] + [f"{nome_rt} – {val(rt, 'titulo')}", val(rt, 'registro')] + \
+                [x for x in (rt.get('endereco'), contato) if x]
+            x_txt = RC0 + 3
+            logo = os.path.join(self.base, rt['logo_arquivo']) if rt.get('logo_arquivo') else None
+            if logo and os.path.exists(logo):                   # logomarca do profissional (cadastro), à esquerda do bloco
+                from PIL import Image
+                with Image.open(logo) as im:
+                    iw, ih = im.size
+                hl = 11.0
+                wl = min(42.0, hl * iw / ih)
+                hl = wl * ih / iw
+                F.image(logo, RC0 + 2.5, top - 2.0 - hl - (11.0 - hl) / 2, wl, hl, 'LOGO')
+                x_txt = RC0 + 2.5 + wl + 3
             for k, s_ in enumerate(linhas_rt[:5]):
-                s_ = _cabe(s_, 1.2, RC1 - RC0 - 6)
-                F.text(RC0 + 3, top - 5.0 - k * 2.0, s_, 1.2, 'PRANCHA_PENDENCIAS' if AP in s_ else 'PRANCHA_TEXTO',
+                s_ = _cabe(s_, 1.15, RC1 - x_txt - 2)
+                F.text(x_txt, top - 2.6 - k * 2.25, s_, 1.15, 'PRANCHA_PENDENCIAS' if AP in s_ else 'PRANCHA_TEXTO',
                        bold=(k == 0), rgb=RED if AP in s_ else None)
             rt_assin = (nome_rt, ' – '.join(x for x in (val(rt, 'titulo'), val(rt, 'registro')) if x))
         else:

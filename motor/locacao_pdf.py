@@ -1,3 +1,4 @@
+import os
 """Prancha de locação (PDF) – encaixe do projeto sobre o levantamento.
 
 Folha 1 (A3 paisagem): planta em coordenadas UTM com o projeto encaixado, pontos de locação numerados,
@@ -104,7 +105,16 @@ def gerar(caminho, proj_linhas, pts, enc, refs_info, perimetro, cfg, avisos):
         k = _quadro(fig, RC0, 12, 105, 50, None)
         rt = cfg.get('responsavel')
         if rt:
-            linhas = [rt.get('empresa') or '', f"RESPONSÁVEL TÉCNICO: {rt.get('nome', '')} – {rt.get('titulo', '')} – {rt.get('registro', '')}"]
+            contato = ' – '.join(x for x in (rt.get('endereco'), rt.get('telefone'), rt.get('email'), rt.get('contato')) if x)
+            linhas = [rt.get('empresa') or '', f"RESPONSÁVEL TÉCNICO: {rt.get('nome', '')} – {rt.get('titulo', '')} – {rt.get('registro', '')}", contato]
+            if rt.get('logo_arquivo') and cfg.get('_base') and os.path.exists(os.path.join(cfg['_base'], rt['logo_arquivo'])):
+                import matplotlib.image as mpimg
+                im = mpimg.imread(os.path.join(cfg['_base'], rt['logo_arquivo']))
+                h_, w_ = im.shape[:2]
+                lw_ = min(28.0, 9.0 * w_ / h_)
+                xl, yl = k.get_xlim(), k.get_ylim()
+                k.imshow(im, extent=(101 - lw_, 101, 9, 9 + lw_ * h_ / w_), zorder=5, aspect='auto')
+                k.set_xlim(xl); k.set_ylim(yl)
         else:
             linhas = EMPRESA
         _linhas(k, 2, 47, linhas, 101, fs=5.0, passo=2.6)

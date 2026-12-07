@@ -75,6 +75,27 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 <h1>Novo trabalho</h1>
 <p class="sub">Fase de testes. Disponíveis: planialtimétrico em A3, locação de obra (encaixe de projeto) e imóvel rural pelas regras do INCRA (planta, memorial e planilha do SIGEF). As outras finalidades e formatos entram nas próximas etapas.</p>
 
+<details id="cadBox" class="card" style="margin-bottom:12px">
+  <summary style="cursor:pointer;font-weight:700;font-size:14px">Cadastro do profissional <span id="cadResumo" style="font-weight:400;font-size:12px;color:#777">(sai no carimbo, no memorial e na locação – fica salvo neste navegador)</span></summary>
+  <div class="linha" style="margin-top:8px">
+    <label class="campo">Nome do responsável técnico *<input id="cad_nome"></label>
+    <label class="campo">Título *<input id="cad_tit" placeholder="Eng. Agrimensor / Técnico em Agrimensura"></label>
+    <label class="campo">Registro *<input id="cad_reg" placeholder="CREA/SC 000000 ou CFT/CRT 00000000000"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Empresa (opcional)<input id="cad_emp"></label>
+    <label class="campo">Endereço<input id="cad_end" placeholder="Rua, nº, bairro, cidade/UF"></label>
+    <label class="campo">Telefone<input id="cad_tel" placeholder="(00) 00000-0000"></label>
+    <label class="campo">E-mail<input id="cad_mail" type="email"></label>
+  </div>
+  <div class="linha" style="align-items:center">
+    <label class="campo">Logomarca (PNG ou JPG, opcional)<input type="file" id="cad_logo" accept=".png,.jpg,.jpeg"></label>
+    <img id="cad_prev" alt="" style="max-height:48px;max-width:180px;display:none;border:1px solid var(--lin);padding:3px;background:#fff">
+    <a href="#" id="cad_tira" style="font-size:12px;display:none">remover logomarca</a>
+  </div>
+  <button id="cad_salvar" style="margin-top:6px">Salvar cadastro</button> <span id="cad_info" style="font-size:12px;color:#1e7e34"></span>
+</details>
+
 <h2>1. Finalidade e folha</h2>
 <div class="grade" id="finalidades"></div>
 <div class="linha" style="margin-top:10px" id="formatos"></div>
@@ -404,7 +425,9 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 <div id="chatBox" class="card" style="margin-bottom:12px">
   <b style="font-size:14px">Chat técnico – peça ajustes ou análises da prancha</b> <span style="font-size:12px;color:#777">(10 mensagens grátis por trabalho)</span>
   <div id="chatLog" style="max-height:260px;overflow:auto;font-size:13px;margin:8px 0;padding:8px;background:#f7f9fb;border-radius:6px"><div style="color:#777">Ex.: "o confrontante do lado V02–V03 é Maria Souza, CPF 000.000.000-00", "muda a escala para 1:200", "analisa os avisos de cota", "exclui o ponto V68 do MDT".</div></div>
-  <div class="linha"><textarea id="chatIn" rows="2" style="flex:1" placeholder="Escreva o comando…"></textarea><button id="chatEnviar">Enviar</button></div>
+  <div class="linha"><label id="chatClip" title="Anexar foto, PDF, Word, TXT/CSV, DXF, KML ou KMZ" style="cursor:pointer;font-size:20px;padding:0 6px;align-self:center">📎<input type="file" id="chatArq" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.docx,.txt,.csv,.pen,.pnezd,.xyz,.gsi,.dat,.dxf,.kml,.kmz" style="display:none"></label>
+    <textarea id="chatIn" rows="2" style="flex:1" placeholder="Escreva o comando ou anexe um arquivo (foto, PDF, DXF, TXT, KML, KMZ…)"></textarea><button id="chatEnviar">Enviar</button></div>
+  <div id="chatAnexos" style="font-size:12px;color:#3E5A75"></div>
   <span id="chatInfo" style="font-size:12px;color:#777"></span> <span id="chatCont" style="font-size:12px;color:#3E5A75;float:right"></span>
   <div id="recBox" style="display:none;margin-top:10px;padding:10px;border:1px solid #e0c060;background:#fffbea;border-radius:6px">
     <b style="font-size:13px" id="recTit">Recarga do chat</b>
@@ -638,7 +661,7 @@ $('btnGerar').onclick = async () => {
       if (finPlanta === 'desmembramento') { cfg.lote_minimo = num($('p_min').value || 125); cfg.testada_minima = num($('p_test').value || 5); cfg.lei_parcelamento = v('p_lei'); }
     }
   }
-  cfg.responsavel = { nome: v('r_nome'), titulo: v('r_tit'), registro: v('r_reg'),
+  cfg.responsavel = { ...rtExtra(), nome: v('r_nome'), titulo: v('r_tit'), registro: v('r_reg'),
     empresa: v('r_emp'), contato: v('r_cont') };
   const fd = new FormData(); fd.append('levantamento', $('arq').files[0]); fd.append('config', JSON.stringify(cfg));
   if ($('arqSit').files[0]) fd.append('situacao', $('arqSit').files[0]);
@@ -651,7 +674,7 @@ $('btnGerar').onclick = async () => {
     mostrar(j);
     window.semMemorial = finPlanta === 'declividade' || finPlanta === 'volumetria';
     $('btnMemorial').textContent = window.semMemorial ? 'Confirmar conferência da prancha' : 'Gerar memorial descritivo';
-    if (finPlanta !== 'planialtimetrico') { $('chatBox').style.display = 'none'; $('m_fin').value = MEM_FIN[finPlanta]; }
+    if (finPlanta !== 'planialtimetrico') $('m_fin').value = MEM_FIN[finPlanta];
     if (j.lotes && j.lotes.length) $('resumo').innerHTML += `<br>${j.lotes.length} plantas individuais de lote + planta geral (todas no PDF e no pacote ZIP)`;
   } catch (e) { $('errGerar').textContent = e.message; }
   $('btnGerar').disabled = false; $('infoGerar').textContent = '';
@@ -791,7 +814,7 @@ $('l_btnGerar').onclick = async () => {
   const v = id => $(id).value.trim() || null;
   const cfg = { refs, mapa, perimetro: nomes('l_perim'), tolerancia_m: (+$('l_tol').value || 50) / 1000, tol_esquadro: +$('l_esq').value || 0.5,
     carimbo: { proprietario: v('l_prop'), endereco: v('l_end'), art: v('l_art'), data: v('l_data') }, local_linha: v('l_end') };
-  cfg.responsavel = { nome: v('l_rtn'), titulo: v('l_rtt'), registro: v('l_rtr'), empresa: v('l_rte') };
+  cfg.responsavel = { ...rtExtra(), nome: v('l_rtn'), titulo: v('l_rtt'), registro: v('l_rtr'), empresa: v('l_rte') || rtExtra().empresa };
   const fd = new FormData(); fd.append('config', JSON.stringify(cfg));
   $('l_btnGerar').disabled = true; $('l_info2').textContent = 'encaixando e gerando… (no plano grátis pode levar alguns minutos)';
   try {
@@ -818,11 +841,19 @@ function mostrarLoc(j) {
 function chatAdd(quem, txt) { const d = document.createElement('div'); d.style.margin = '6px 0';
   d.innerHTML = `<b style="color:${quem === 'Você' ? '#3E5A75' : '#1e7e34'}">${quem}:</b> ` + txt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>');
   $('chatLog').appendChild(d); $('chatLog').scrollTop = $('chatLog').scrollHeight; }
+$('chatArq').onchange = () => {
+  const fs = [...$('chatArq').files];
+  if (fs.length > 5) { $('chatAnexos').textContent = 'No máximo 5 arquivos por mensagem.'; $('chatArq').value = ''; return; }
+  $('chatAnexos').innerHTML = fs.length ? '📎 ' + fs.map(f => `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`).join(' · ') + ' <a href="#" id="chatLimpa">remover</a>' : '';
+  if (fs.length) $('chatLimpa').onclick = e => { e.preventDefault(); $('chatArq').value = ''; $('chatAnexos').textContent = ''; };
+};
 $('chatEnviar').onclick = async () => {
-  const m = $('chatIn').value.trim(); if (!m || !job) return;
-  chatAdd('Você', m); $('chatIn').value = ''; $('chatEnviar').disabled = true; $('chatInfo').textContent = 'analisando… (se houver ajuste, a prancha é refeita – pode levar alguns minutos)';
+  const m = $('chatIn').value.trim(); const fs = [...$('chatArq').files]; if ((!m && !fs.length) || !job) return;
+  chatAdd('Você', (m || '(analisar anexos)') + (fs.length ? '\n📎 ' + fs.map(f => f.name).join(', ') : ''));
+  $('chatIn').value = ''; $('chatEnviar').disabled = true; $('chatInfo').textContent = 'analisando… (se houver ajuste, a prancha é refeita – pode levar alguns minutos)';
   try {
-    const fd = new FormData(); fd.append('mensagem', m);
+    const fd = new FormData(); fd.append('mensagem', m); fs.forEach(f => fd.append('anexos', f));
+    $('chatArq').value = ''; $('chatAnexos').textContent = '';
     const r = await fetch(`${API}/api/chat/${job}`, { method: 'POST', body: fd });
     if (r.status === 402) { const q = await r.json(); chatAdd('Sistema', q.erro); abrirRecarga(q); $('chatIn').value = m; throw null; }
     if (!r.ok) throw new Error(await erroDe(r));
@@ -908,7 +939,7 @@ $('s_btnGerar').onclick = async () => {
     identificacao: { natureza_servico: v('s_nat'), nome: v('s_nome'), cpf_cnpj: v('s_doc'), denominacao: v('s_den'), situacao: v('s_sit'), natureza_area: v('s_nar'),
       codigo_sncr: v('s_sncr'), cns: v('s_cns'), matricula: v('s_mat'), municipio: v('s_mun') },
     parcela: { denominacao: v('s_pden'), numero: +v('s_pnum') || 1, lado: v('s_lado') },
-    responsavel: { nome: v('s_rtn'), titulo: v('s_rtt'), registro: v('s_rtr') } };
+    responsavel: { ...rtExtra(), nome: v('s_rtn'), titulo: v('s_rtt'), registro: v('s_rtr') } };
   const fd = new FormData(); fd.append('vertices', $('s_arq').files[0]); fd.append('config', JSON.stringify(cfg));
   if ($('s_img').files[0]) fd.append('situacao', $('s_img').files[0]);
   $('s_btnGerar').disabled = true; $('s_info').textContent = 'conferindo vértices e gerando planta… (no plano grátis pode levar 1 a 2 minutos)';
@@ -921,6 +952,43 @@ $('s_btnGerar').onclick = async () => {
 };
 $('btnSigef2').onclick = () => baixar('sigef_ods');
 $('btnZip2').onclick = () => baixar('pacote');
+
+// ---------------- cadastro do profissional (salvo no navegador): RT, contato e logomarca
+let CAD = {};
+try { CAD = JSON.parse(localStorage.getItem('geoprancha_cadastro') || '{}'); } catch (e) { CAD = {}; }
+function rtExtra() { const o = {}; ['empresa', 'endereco', 'telefone', 'email', 'logo'].forEach(k => { if (CAD[k]) o[k] = CAD[k]; }); return o; }
+function aplicarCadastro() {
+  const pares = [['cad_nome', 'nome'], ['cad_tit', 'titulo'], ['cad_reg', 'registro'], ['cad_emp', 'empresa'], ['cad_end', 'endereco'], ['cad_tel', 'telefone'], ['cad_mail', 'email']];
+  pares.forEach(([id, k]) => { $(id).value = CAD[k] || ''; });
+  const copia = { nome: ['r_nome', 'l_rtn', 's_rtn'], titulo: ['r_tit', 'l_rtt', 's_rtt'], registro: ['r_reg', 'l_rtr', 's_rtr'], empresa: ['r_emp', 'l_rte'] };
+  Object.entries(copia).forEach(([k, ids]) => ids.forEach(id => { if ($(id) && CAD[k] && !$(id).value) $(id).value = CAD[k]; }));
+  $('cad_prev').style.display = CAD.logo ? '' : 'none'; if (CAD.logo) $('cad_prev').src = CAD.logo; $('cad_tira').style.display = CAD.logo ? '' : 'none';
+  $('cadResumo').textContent = CAD.nome ? `${CAD.nome}${CAD.registro ? ' – ' + CAD.registro : ''}${CAD.logo ? ' · com logomarca' : ''}` : '(sai no carimbo, no memorial e na locação – fica salvo neste navegador)';
+}
+$('cad_logo').onchange = () => {
+  const f = $('cad_logo').files[0]; if (!f) return;
+  if (f.size > 3 * 1048576) { $('cad_info').textContent = 'Logomarca acima de 3 MB.'; return; }
+  const rd = new FileReader();
+  rd.onload = () => { const im = new Image(); im.onload = () => {
+    const k = Math.min(1, 800 / im.width, 400 / im.height); const cv = document.createElement('canvas');
+    cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+    CAD.logo = cv.toDataURL('image/png'); $('cad_prev').src = CAD.logo; $('cad_prev').style.display = ''; $('cad_tira').style.display = '';
+    $('cad_info').textContent = 'Logomarca carregada – clique em Salvar cadastro.'; }; im.src = rd.result; };
+  rd.readAsDataURL(f);
+};
+$('cad_tira').onclick = e => { e.preventDefault(); delete CAD.logo; $('cad_logo').value = ''; aplicarCadastro(); $('cad_info').textContent = 'Logomarca removida – clique em Salvar cadastro.'; };
+$('cad_salvar').onclick = () => {
+  const pares = [['cad_nome', 'nome'], ['cad_tit', 'titulo'], ['cad_reg', 'registro'], ['cad_emp', 'empresa'], ['cad_end', 'endereco'], ['cad_tel', 'telefone'], ['cad_mail', 'email']];
+  pares.forEach(([id, k]) => { const x = $(id).value.trim(); if (x) CAD[k] = x; else delete CAD[k]; });
+  if (!CAD.nome || !CAD.titulo || !CAD.registro) { $('cad_info').textContent = 'Preencha nome, título e registro.'; return; }
+  try { localStorage.setItem('geoprancha_cadastro', JSON.stringify(CAD)); $('cad_info').textContent = 'Cadastro salvo neste navegador.'; }
+  catch (e) { $('cad_info').textContent = 'Não foi possível salvar no navegador (use os dados nesta sessão).'; }
+  ['r_nome', 'l_rtn', 's_rtn', 'r_tit', 'l_rtt', 's_rtt', 'r_reg', 'l_rtr', 's_rtr'].forEach(id => { if ($(id)) $(id).value = ''; });
+  aplicarCadastro();
+};
+aplicarCadastro();
+if (!CAD.nome) $('cadBox').open = true;
 </script>
 </body>
 </html>

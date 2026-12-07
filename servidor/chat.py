@@ -34,6 +34,10 @@ Regras invioláveis:
   Depois, diga em 1–3 frases o que mudou e o resultado das conferências (erros que bloqueiam, avisos importantes).
 - Se o pedido for análise, responda com base nos dados da prancha (números, erros, avisos, conferências) e aponte riscos técnicos.
 - Se o pedido não puder ser feito pelo sistema (ex.: mover um texto específico na folha), diga claramente que ainda não é possível.
+- O profissional pode anexar fotos, PDFs (matrícula, planta assinada, ART), Word, TXT/CSV e levantamentos DXF/KML/KMZ. Leia o anexo
+  com atenção e use os dados dele EXATAMENTE como estão (copie, não arredonde). Para preencher campos a partir de um documento
+  (ex.: proprietário e matrícula de uma certidão), mostre o que vai preencher e aplique. Se o anexo divergir da prancha
+  (área, medida, confrontante), aponte a divergência com os números dos dois lados; nunca altere coordenadas de campo por causa dele.
 
 Campos configuráveis (caminho → significado):
 carimbo.proprietario, carimbo.proprietario_doc, carimbo.endereco, carimbo.municipio, carimbo.matricula, carimbo.cns,
@@ -117,9 +121,99 @@ def contexto(cfg, rel, lados):
     return json.dumps({'config': c, 'conferencias': rel, 'lados': lados}, ensure_ascii=False, default=str)[:60000]
 
 
-def conversar(historico, mensagem, cfg, rel, lados, refazer):
+ANEXO_IMG = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif'}
+ANEXO_TXT = ('.txt', '.csv', '.pen', '.pnezd', '.xyz', '.gsi', '.dat')
+ANEXO_LEV = ('.dxf', '.kml', '.kmz')
+ANEXOS_OK = tuple(ANEXO_IMG) + ('.pdf', '.docx') + ANEXO_TXT + ANEXO_LEV
+
+
+def blocos_anexos(arquivos, ler_levantamento):
+    """arquivos: [(nome, caminho)]. Foto → imagem; PDF → documento; DOCX → texto; TXT/CSV → texto; DXF/KML/KMZ → resumo dos
+    pontos lido pelo leitor do sistema (coordenadas exatas, sem alteração). Devolve (blocos, avisos)."""
+    import base64
+    blocos, avisos = [], []
+    for nome, cam in arquivos:
+        ext = os.path.splitext(nome)[1].lower()
+        try:
+            if ext in ANEXO_IMG:
+                from PIL import Image
+                import io
+                with Image.open(cam) as im:
+                    im = im.convert('RGB')
+                    im.thumbnail((1600, 1600))
+                    b = io.BytesIO()
+                    im.save(b, 'JPEG', quality=88)
+                blocos.append({'type': 'text', 'text': f'[Anexo: {nome} – foto/imagem]'})
+                blocos.append({'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': base64.b64encode(b.getvalue()).decode()}})
+            elif ext == '.pdf':
+                dado = open(cam, 'rb').read()
+                if len(dado) > 15 * 1024 * 1024:
+                    avisos.append(f'{nome}: PDF acima de 15 MB não foi enviado.')
+                    continue
+                blocos.append({'type': 'text', 'text': f'[Anexo: {nome} – PDF]'})
+                blocos.append({'type': 'document', 'source': {'type': 'base64', 'media_type': 'application/pdf', 'data': base64.b64encode(dado).decode()}})
+            elif ext == '.docx':
+                from docx import Document
+                t = '\n'.join(p.text for p in Document(cam).paragraphs)
+                blocos.append({'type': 'text', 'text': f'[Anexo: {nome} – Word]\n{t[:30000]}'})
+            elif ext in ANEXO_TXT:
+                bruto = open(cam, 'rb').read()
+                t = next((bruto.decode(e) for e in ('utf-8-sig', 'cp1252', 'latin-1') if _dec(bruto, e)), '')
+                linhas = t.splitlines()
+                blocos.append({'type': 'text', 'text': f'[Anexo: {nome} – texto, {len(linhas)} linhas]\n' + '\n'.join(linhas[:400])})
+            elif ext in ANEXO_LEV:
+                r = ler_levantamento(cam)
+                pts = r['pontos']
+                tab = '\n'.join(f"{p['n']};{p['E']:.3f};{p['N']:.3f};{'' if p.get('Z') is None else round(p['Z'], 3)};{p.get('cod') or ''}" for p in pts[:600])
+                blocos.append({'type': 'text', 'text': f"[Anexo: {nome} – levantamento lido pelo sistema: {r.get('crs')}, {len(pts)} pontos; "
+                                                        f"avisos: {'; '.join(r.get('avisos', [])[:5])}]\nponto;E;N;Z;código\n{tab}"})
+            else:
+                avisos.append(f'{nome}: formato não aceito no chat.')
+        except Exception as e:                       # noqa: BLE001
+            avisos.append(f'{nome}: não foi possível ler ({e}).')
+    return blocos, avisos
+
+
+def _dec(b, e):
+    try:
+        b.decode(e)
+        return True
+    except UnicodeDecodeError:
+        return False
+
+
+def limpar_historico(msgs):
+    """tira imagens e PDFs do histórico gravado (ficam só os nomes), para não reenviar nem pesar o arquivo"""
+    out = []
+    for m in msgs:
+        if m['role'] == 'user' and isinstance(m['content'], list):
+            c = []
+            for b in m['content']:
+                if b.get('type') in ('image', 'document'):
+                    c.append({'type': 'text', 'text': '(anexo já analisado nesta conversa)'})
+                elif b.get('type') == 'text' and len(b.get('text', '')) > 4000 and b['text'].startswith('[Anexo:'):
+                    c.append({'type': 'text', 'text': b['text'][:4000] + '\n(… anexo resumido no histórico)'})
+                else:
+                    c.append(b)
+            out.append({'role': 'user', 'content': c})
+        else:
+            out.append(m)
+    return out
+
+
+def e_mensagem_do_usuario(m):
+    """conta só o que o profissional escreveu (não as respostas das ferramentas)"""
+    if m['role'] != 'user':
+        return False
+    if isinstance(m['content'], str):
+        return True
+    return not any(b.get('type') == 'tool_result' for b in m['content'])
+
+
+def conversar(historico, mensagem, cfg, rel, lados, refazer, anexos=None):
     """historico: lista de mensagens da API; refazer(cfg) -> (rel, resultado). Devolve (texto, historico, cfg, resultado|None)."""
-    msgs = historico + [{'role': 'user', 'content': mensagem}]
+    conteudo = (anexos or []) + [{'type': 'text', 'text': mensagem}] if anexos else mensagem
+    msgs = historico + [{'role': 'user', 'content': conteudo}]
     resultado = None
     for _ in range(MAX_VOLTAS):
         r = _chamar(msgs, contexto(cfg, rel, lados))

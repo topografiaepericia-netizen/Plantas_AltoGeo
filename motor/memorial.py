@@ -256,8 +256,8 @@ def roteiro_rural(pr):
 def rodape(pr):
     rt = pr.cfg.get('responsavel')
     if rt:
-        l1 = ' • '.join(x for x in (rt.get('empresa'), rt.get('nome')) if x)
-        l2 = ' • '.join(x for x in (rt.get('registro'), rt.get('contato')) if x)
+        l1 = ' • '.join(x for x in (rt.get('empresa'), rt.get('nome'), rt.get('registro')) if x)
+        l2 = ' • '.join(x for x in (rt.get('endereco'), rt.get('telefone'), rt.get('email'), rt.get('contato')) if x)
         return (l1, l2), False
     return EMPRESA_RODAPE, True
 
@@ -343,6 +343,9 @@ def gerar_docx(pr, caminho):
                 c0.paragraphs[0].add_run().add_picture(io.BytesIO(png), width=Cm(5.0))
                 r = c0.add_paragraph(); r.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 run(r, 'SUA CONFIANÇA EM CADA MEDIDA', size=7, cor=RGBColor(107, 107, 107))
+            elif pr.cfg.get('_logo_rt'):
+                c0.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                c0.paragraphs[0].add_run().add_picture(pr.cfg['_logo_rt'], width=Cm(4.6))
             else:
                 c0.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
                 run(c0.paragraphs[0], (pr.cfg['responsavel'].get('empresa') or pr.cfg['responsavel'].get('nome') or ''), bold=True, size=11, cor=AZ)
@@ -472,6 +475,12 @@ def gerar_pdf(pr, caminho):
                 png, asp = logo_png(240)
                 esq = [Image(io.BytesIO(png), width=4.6 * cm, height=4.6 * cm / asp), Spacer(1, 4),
                        Paragraph('SUA CONFIANÇA EM CADA MEDIDA', S(6.5, TA_CENTER, colors.Color(.42, .42, .42)))]
+            elif pr.cfg.get('_logo_rt'):
+                from PIL import Image as _PI
+                with _PI.open(pr.cfg['_logo_rt']) as _im:
+                    _asp = _im.size[0] / _im.size[1]
+                _w = min(4.6 * cm, 2.6 * cm * _asp)
+                esq = [Image(pr.cfg['_logo_rt'], width=_w, height=_w / _asp)]
             else:
                 rtc = pr.cfg['responsavel']
                 esq = [Paragraph(esc(rtc.get('empresa') or rtc.get('nome') or ''), S(11, TA_CENTER, AZ))]
@@ -543,6 +552,9 @@ def gerar_pdf(pr, caminho):
 def gerar(pr, pasta, nome='memorial'):
     """gera memorial.pdf e memorial.docx na pasta; devolve os caminhos e as pendências do texto"""
     os.makedirs(pasta, exist_ok=True)
+    rt = pr.cfg.get('responsavel') or {}
+    lg = os.path.join(os.path.dirname(os.path.abspath(pasta)), rt.get('logo_arquivo') or '-')
+    pr.cfg['_logo_rt'] = lg if rt.get('logo_arquivo') and os.path.exists(lg) else None
     pdf = gerar_pdf(pr, os.path.join(pasta, f'{nome}.pdf'))
     docx = gerar_docx(pr, os.path.join(pasta, f'{nome}.docx'))
     pend = sorted({ap for b in roteiro(pr) for ap in [AP] if AP in json.dumps(b, ensure_ascii=False)})

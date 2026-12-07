@@ -23,6 +23,7 @@ Variáveis de ambiente:
   ALLOWED_ORIGINS  origens liberadas no navegador
   (pagamento e armazenamento: ver servidor/externos.py)
 """
+import io
 import json
 from collections import defaultdict
 import os
@@ -115,7 +116,7 @@ ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'sai
         'saida/prancha.kml': KML_MIME, 'saida/prancha.kmz': KMZ_MIME, 'saida/locacao.kml': KML_MIME, 'saida/locacao.kmz': KMZ_MIME,
         'saida/sigef.ods': 'application/vnd.oasis.opendocument.spreadsheet', 'saida/sigef_aceite.json': 'application/json',
         'saida/sigef_relatorio.json': 'application/json', 'saida/pecas.json': 'application/json',
-        'saida/pranchas.pdf': 'application/pdf', 'saida/pacote.zip': 'application/zip'}
+        'saida/pranchas.pdf': 'application/pdf', 'saida/pacote.zip': 'application/zip', 'logo_rt.png': 'image/png'}
 
 
 def _extras(d):
@@ -314,10 +315,39 @@ def _rt_ok(cfg):
     return isinstance(rt, dict) and all(str(rt.get(k) or '').strip() and '[A PREENCHER]' not in str(rt.get(k)) for k in RT_CAMPOS)
 
 
+def _logo_rt(cfg, pasta):
+    """logomarca do profissional (cadastro): vem como data URL PNG/JPEG; vira logo_rt.png (fundo branco) na pasta do trabalho"""
+    rt = cfg.get('responsavel') or {}
+    dado = rt.pop('logo', None)
+    if not dado:
+        return
+    import base64
+    from PIL import Image
+    try:
+        cab, b64 = dado.split(',', 1)
+        assert cab.startswith('data:image/') and ('png' in cab or 'jpeg' in cab or 'jpg' in cab)
+        bruto = base64.b64decode(b64)
+        assert len(bruto) <= 3 * 1024 * 1024
+        im = Image.open(io.BytesIO(bruto))
+        im.load()
+    except Exception:                                        # noqa: BLE001
+        raise HTTPException(400, 'Logomarca inválida: use PNG ou JPG de até 3 MB.')
+    if im.mode in ('RGBA', 'LA', 'P'):
+        im = im.convert('RGBA')
+        fundo = Image.new('RGB', im.size, (255, 255, 255))
+        fundo.paste(im, mask=im.split()[-1])
+        im = fundo
+    im = im.convert('RGB')
+    im.thumbnail((1200, 600))
+    im.save(os.path.join(pasta, 'logo_rt.png'))
+    rt['logo_arquivo'] = 'logo_rt.png'
+
+
 def _gerar_sync(job, pasta, cfg):
     """gera a prancha (bloqueante). Devolve (rel, resposta)."""
     if not _rt_ok(cfg):
         raise ValueError(RT_MSG)
+    _logo_rt(cfg, pasta)
     json.dump(cfg, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
     saida = os.path.join(pasta, 'saida')
     lotes = []
@@ -393,18 +423,38 @@ async def _gerar_job(job, pasta, cfg):
 
 # ------------------------------------------------------------------ chat de comandos (IA)
 @app.post('/api/chat/{job}')
-async def chat_prancha(job: str, mensagem: str = Form(...)):
+async def chat_prancha(job: str, mensagem: str = Form(''), anexos: list[UploadFile] | None = File(None)):
     d = _job_dir(job)
-    if _tipo_job(d) == 'locacao':
-        raise HTTPException(400, 'O chat ainda não está disponível para a locação de obra.')
+    if _tipo_job(d) in ('locacao', 'rural', 'sigef'):
+        raise HTTPException(400, 'O chat ainda não está disponível para a locação de obra e o imóvel rural.')
     if not chat.ativo():
         raise HTTPException(503, 'Chat ainda não configurado no servidor.')
     msg = mensagem.strip()[:2000]
-    if not msg:
-        raise HTTPException(400, 'Escreva o comando.')
+    anexos = [a for a in (anexos or []) if a is not None and a.filename]
+    if not msg and not anexos:
+        raise HTTPException(400, 'Escreva o comando ou anexe um arquivo.')
+    if len(anexos) > 5:
+        raise HTTPException(400, 'Anexe no máximo 5 arquivos por mensagem.')
+    arqs = []
+    if anexos:
+        pa = os.path.join(d, 'anexos_chat')
+        os.makedirs(pa, exist_ok=True)
+        total = 0
+        for a in anexos:
+            nome = os.path.basename(a.filename)
+            if os.path.splitext(nome)[1].lower() not in chat.ANEXOS_OK:
+                raise HTTPException(400, f'{nome}: formato não aceito no chat (foto, PDF, Word, TXT/CSV, DXF, KML, KMZ).')
+            dado = await a.read()
+            total += len(dado)
+            if total > 25 * 1024 * 1024:
+                raise HTTPException(400, 'Anexos acima de 25 MB por mensagem.')
+            cam = os.path.join(pa, f'{uuid.uuid4().hex[:8]}_{nome}')
+            open(cam, 'wb').write(dado)
+            arqs.append((nome, cam))
+        msg = msg or 'Analise o(s) anexo(s) e me diga o que encontrou em relação a esta prancha.'
     hp = os.path.join(d, 'chat.json')
     hist = json.load(open(hp)) if os.path.exists(hp) else []
-    usadas = sum(1 for m in hist if m['role'] == 'user' and isinstance(m['content'], str))
+    usadas = sum(1 for m in hist if chat.e_mensagem_do_usuario(m))
     if usadas >= _chat_limite(d):
         n, v = ext.chat_recarga()
         return JSONResponse({'recarga': True, 'usadas': usadas, 'limite': _chat_limite(d), 'msgs_recarga': n, 'preco_recarga': v,
@@ -417,7 +467,10 @@ async def chat_prancha(job: str, mensagem: str = Form(...)):
              for l in dm['per']['lados']] + [{'area_m2': round(dm['per']['area'], 2), 'perimetro_m': round(dm['per']['perimetro'], 2)}]
 
     def _fazer():
-        return chat.conversar(hist, msg, cfg, rel, lados, lambda c: _gerar_sync(job, d, c))
+        blocos, av = chat.blocos_anexos(arqs, leitor.ler) if arqs else ([], [])
+        texto, h2, c2, res = chat.conversar(hist, msg + (('\n(Avisos dos anexos: ' + '; '.join(av) + ')') if av else ''), cfg, rel, lados,
+                                            lambda c: _gerar_sync(job, d, c), anexos=blocos)
+        return texto, chat.limpar_historico(h2), c2, res
     try:
         texto, hist2, cfg2, resultado = await run_in_threadpool(_fazer)
     except RuntimeError as e:
@@ -624,6 +677,7 @@ async def locacao_gerar(job: str, config: str = Form(...)):
         raise HTTPException(400, 'Configuração inválida.')
     if not _rt_ok(cfg):
         raise HTTPException(400, RT_MSG)
+    _logo_rt(cfg, d)
 
     def _fazer():
         json.dump(cfg, open(os.path.join(d, 'config.json'), 'w'), ensure_ascii=False, indent=1)
@@ -703,6 +757,7 @@ async def locacao_gerar(job: str, config: str = Form(...)):
             for k, g in gs:
                 if k in ('lin', 'pol'):
                     pl.append(([locacao.aplicar(enc, *q) for q in g], k == 'pol'))
+        cfg['_base'] = d
         locacao_pdf.gerar(os.path.join(saida, 'locacao.pdf'), pl, pts, enc, refs_info, perim or None, cfg, avisos)
         try:
             rt = cfg.get('responsavel') or {}
@@ -888,6 +943,7 @@ async def rural_gerar(vertices: UploadFile = File(...), config: str = Form(...),
             cfg['epsg'] = (31960 if sul else 31954) + fz
             cfg['fuso'] = f"{fz} {'S' if sul else 'N'}"
         cfg['vertices'] = vs
+        _logo_rt(cfg, pasta)
         json.dump({k: v for k, v in cfg.items()}, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
         pr = PranchaRural(cfg, pasta)
         pdf, dxf, rel = pr.gerar(os.path.join(pasta, 'saida'), 'prancha')
