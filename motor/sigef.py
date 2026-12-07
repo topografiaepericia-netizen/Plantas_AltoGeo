@@ -115,12 +115,14 @@ def area_sgl(lonlat_h):
 
 
 # ------------------------------------------------------------------ processamento
-def preparar(vertices, cfg):
+def preparar(vertices, cfg, certificacao=True):
     """vertices: lista de dicts na ordem do levantamento, cada um com
          nome (opcional), codigo (opcional), tipo (M/P/V),
          lat/lon (graus decimais) OU E/N (UTM, com cfg['epsg']),
          h, sigma_n, sigma_e, sigma_h, metodo, limite, cns, matricula, descritivo
        (limite/confrontante = do segmento que sai deste vértice para o próximo).
+    certificacao=False (planta rural sem SIGEF): mesmas regras do INCRA, mas o código do credenciado
+    e os sigmas passam a ser opcionais (sem credenciado, o vértice fica com o nome do levantamento).
     Devolve (linhas_ordenadas, relatório)."""
     rel = dict(erros=[], avisos=[], conferencias=[])
     if len(vertices) < 3:
@@ -143,7 +145,7 @@ def preparar(vertices, cfg):
         return [], rel
 
     # 2) sentido horário: segmentos carregam limite/confrontante do vértice de saída
-    segs = [{k: pts[i].get(k) for k in ('limite', 'cns', 'matricula', 'descritivo')} for i in range(len(pts))]
+    segs = [{k: pts[i].get(k) for k in ('limite', 'cns', 'matricula', 'descritivo', 'doc')} for i in range(len(pts))]
     area2 = sum(pts[i]['lon'] * pts[(i + 1) % len(pts)]['lat'] - pts[(i + 1) % len(pts)]['lon'] * pts[i]['lat']
                 for i in range(len(pts)))
     if area2 > 0:              # anti-horário (lon = x, lat = y) → inverter mantendo cada segmento com seu limite
@@ -163,7 +165,7 @@ def preparar(vertices, cfg):
 
     # 4) códigos INCRA
     cred = str(cfg.get('credenciado', '')).strip().upper()
-    if not re.fullmatch(r'[A-Z0-9]{3,4}', cred):      # 3 caracteres: credenciados antes do SIGEF (MTGIR 2ª ed., 1.3.3)
+    if (cred or certificacao) and not re.fullmatch(r'[A-Z0-9]{3,4}', cred):   # 3 caracteres: credenciados antes do SIGEF (MTGIR 1.3.3)
         rel['erros'].append('Código de credenciado INCRA inválido (4 caracteres, ex.: ABCD; 3 para credenciados antigos).')
     prox = {t: int(cfg.get('proximo', {}).get(t, 1)) for t in TIPOS_VERTICE}
     dig = int(cfg.get('digitos', 4))
@@ -177,11 +179,18 @@ def preparar(vertices, cfg):
             rel['erros'].append(f"Vértice {v.get('nome')}: tipo '{t}' inválido (use M, P ou V).")
             continue
         if not v.get('codigo'):
-            v['codigo'] = f"{cred}-{t}-{prox[t]:0{dig}d}"
-            prox[t] += 1
+            if cred:
+                v['codigo'] = f"{cred}-{t}-{prox[t]:0{dig}d}"
+                prox[t] += 1
+            else:                                    # sem credenciado (planta sem certificação): nome do levantamento
+                v['codigo'] = str(v.get('nome') or '').strip().upper()
     codigos = [v.get('codigo') for v in pts]
     for c in codigos:
-        if c and not re.fullmatch(r'[A-Z0-9]{3,4}-[MPVO]-[A-Z0-9]+', c):   # O: vértice antigo de imóvel já certificado
+        if not c:
+            rel['erros'].append('Vértice sem nome/código.')
+        elif not cred and not certificacao:
+            pass
+        elif not re.fullmatch(r'[A-Z0-9]{3,4}-[MPVO]-[A-Z0-9]+', c):   # O: vértice antigo de imóvel já certificado
             rel['erros'].append(f'Código de vértice fora do padrão: {c}')
         elif c and cred and not c.startswith(cred + '-'):
             rel['avisos'].append(f'{c}: código de outro credenciado, mantido como veio. Só use para vértice já certificado '
@@ -205,9 +214,19 @@ def preparar(vertices, cfg):
             rel['erros'].append(f'{nome}: método de posicionamento "{met}" inválido.')
         if lim not in LIMITES:
             rel['erros'].append(f'{nome}: tipo de limite "{lim}" inválido.')
-        faltam = [c for c in ('sigma_n', 'sigma_e', 'sigma_h', 'h') if v.get(c) in (None, '')]
+        faltam = [c for c in (('sigma_n', 'sigma_e', 'sigma_h', 'h') if certificacao else ('h',)) if v.get(c) in (None, '')]
         if faltam:
-            rel['erros'].append(f'{nome}: falta ' + ', '.join(c.replace('_', ' ') for c in faltam) + '.')
+            rel['erros'].append(f'{nome}: falta ' + ', '.join(c.replace('_', ' ') for c in faltam) +
+                                ('.' if 'h' not in faltam else ' (altitude elipsoidal – área e distâncias do INCRA são calculadas com ela).'))
+            continue
+        if v.get('sigma_n') in (None, '') or v.get('sigma_e') in (None, ''):
+            v['sigma_p'] = None
+            cns, mat, desc = (str(segs[i].get(k) or '').strip() for k in ('cns', 'matricula', 'descritivo'))
+            if mat and not cns:
+                rel['erros'].append(f'{nome}: matrícula do confrontante sem CNS (o SIGEF exige CNS junto).')
+            if not (cns or desc):
+                rel['erros'].append(f'{nome}: confrontante vazio – informe matrícula + CNS ou o nome (com CPF/CNPJ).')
+            segs[i]['cns'], segs[i]['matricula'], segs[i]['descritivo'] = cns, mat, desc
             continue
         sp = math.hypot(float(v['sigma_n']), float(v['sigma_e']))
         v['sigma_p'] = sp
@@ -226,7 +245,7 @@ def preparar(vertices, cfg):
         if cns and not re.fullmatch(r'\d{2}\.\d{3}-\d', cns):
             rel['avisos'].append(f'{nome}: CNS "{cns}" fora do formato recomendado 00.000-0.')
         if not (cns or desc):
-            rel['erros'].append(f'{nome}: confrontante vazio – informe CNS + matrícula e/ou descritivo.')
+            rel['erros'].append(f'{nome}: confrontante vazio – informe matrícula + CNS ou o nome (com CPF/CNPJ).')
         segs[i]['cns'], segs[i]['matricula'], segs[i]['descritivo'] = cns, mat, desc
 
     # 6) geometria
@@ -308,7 +327,7 @@ def gerar(vertices, cfg, destino):
         if v['matricula']:
             w('perimetro_1', f'K{r}', v['matricula'])
         if v['descritivo']:
-            w('perimetro_1', f'L{r}', v['descritivo'])
+            w('perimetro_1', f'L{r}', v['descritivo'] + (f" – {v['doc']}" if v.get('doc') else ''))
     pl.salvar(destino)
     rel['vertices'] = [{k: v.get(k) for k in ('codigo', 'nome', 'tipo', 'lat', 'lon', 'h', 'sigma_p', 'precisao_exigida',
                                                'metodo', 'limite')} for v in linhas]
@@ -332,11 +351,12 @@ COLUNAS = {
     'limite': ('limite', 'tipo_limite', 'tipo limite'),
     'cns': ('cns', 'cns_confrontante'), 'matricula': ('matricula', 'matrícula', 'matricula_confrontante'),
     'descritivo': ('descritivo', 'confrontante', 'descricao', 'descrição'),
+    'doc': ('doc', 'cpf_cnpj', 'cpf/cnpj', 'cpf', 'cnpj', 'documento'),
 }
-MODELO_CSV = ('nome;tipo;E;N;h;sigma_e;sigma_n;sigma_h;metodo;limite;cns;matricula;descritivo\n'
-              'V1;M;700000,000;6990000,000;38,50;0,03;0,02;0,05;PG6;LA1;10.123-4;1234;\n'
-              'V2;P;700420,000;6990010,000;37,50;0,03;0,02;0,05;PG6;LA3;;;Estrada Geral\n'
-              'V3;P;700410,000;6989700,000;36,50;0,03;0,02;0,05;PG4;LN1;;;Rio Exemplo\n')
+MODELO_CSV = ('nome;tipo;E;N;h;sigma_e;sigma_n;sigma_h;metodo;limite;cns;matricula;confrontante;doc\n'
+              'V1;M;700000,000;6990000,000;38,50;0,03;0,02;0,05;PG6;LA1;10.123-4;1234;JOÃO DA SILVA;\n'
+              'V2;P;700420,000;6990010,000;37,50;0,03;0,02;0,05;PG6;LA3;;;Estrada Geral;\n'
+              'V3;P;700410,000;6989700,000;36,50;0,03;0,02;0,05;PG4;LN1;;;MARIA SOUZA;CPF 000.000.000-00\n')
 
 
 def _num_txt(t):
@@ -371,7 +391,7 @@ def _angulo(t):
     return -v if neg else v
 
 
-def ler_csv(texto):
+def ler_csv(texto, certificacao=True):
     """lê o CSV de vértices (cabeçalho obrigatório; separador ; tab ou ,). Devolve (vertices, avisos).
     Não arredonda nem altera nenhum valor: só converte o texto em número."""
     linhas = [l for l in texto.replace('\r\n', '\n').replace('\r', '\n').split('\n') if l.strip() and not l.lstrip().startswith('#')]
@@ -389,7 +409,7 @@ def ler_csv(texto):
     tem_utm, tem_geo = {'E', 'N'} <= mapa.keys(), {'lat', 'lon'} <= mapa.keys()
     if not (tem_utm or tem_geo):
         raise ValueError('cabeçalho sem coordenadas: use as colunas E;N (UTM) ou lat;lon (geográficas)')
-    for k in ('tipo', 'h', 'sigma_e', 'sigma_n', 'sigma_h', 'metodo', 'limite'):
+    for k in ('tipo', 'h', 'sigma_e', 'sigma_n', 'sigma_h', 'metodo', 'limite') if certificacao else ('tipo', 'h', 'metodo', 'limite'):
         if k not in mapa and not (k == 'tipo' and 'codigo' in mapa):
             raise ValueError(f'falta a coluna "{k}" no cabeçalho')
     vs = []
@@ -399,7 +419,7 @@ def ler_csv(texto):
         try:
             v = {'nome': g('nome') or f'L{nl}', 'codigo': g('codigo').upper(), 'tipo': g('tipo').upper(),
                  'metodo': g('metodo').upper(), 'limite': g('limite').upper(),
-                 'cns': g('cns'), 'matricula': g('matricula'), 'descritivo': g('descritivo')}
+                 'cns': g('cns'), 'matricula': g('matricula'), 'descritivo': g('descritivo'), 'doc': g('doc')}
             if not v['tipo'] and re.fullmatch(r'[A-Z0-9]{3,4}-[MPVO]-[A-Z0-9]+', v['codigo']):
                 v['tipo'] = v['codigo'].split('-')[1]
             for k in ('h', 'sigma_e', 'sigma_n', 'sigma_h'):

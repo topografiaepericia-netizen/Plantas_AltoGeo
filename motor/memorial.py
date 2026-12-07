@@ -32,6 +32,8 @@ def _v(d, k):
 def roteiro(pr):
     """monta os blocos do memorial a partir da prancha já gerada"""
     c = pr.cfg
+    if c.get('rural_incra'):
+        return roteiro_rural(pr)
     k = c.get('carimbo', {})
     lv = c.get('levantamento_info', {})
     per = pr.per
@@ -55,7 +57,7 @@ def roteiro(pr):
         ('Matrícula / Registro de Imóveis', mat),
         ('CNS do cartório', _v(k, 'cns')),
         ('Inscrição imobiliária', _v(k, 'inscricao')),
-        ('Área levantada', f'{fa(area)} m²' + (f' ({fa(area / 10000, 4)} ha)' if c.get('rural') else '')),
+        ('Área levantada', f'{fa(area)} m²' + (f' ({fa(area / 10000)} ha)' if c.get('rural') else '')),
         ('Perímetro levantado', f'{fa(perim)} m'),
     ]))
 
@@ -141,6 +143,98 @@ def roteiro(pr):
         linhas_rt = [RT_ALTO[0], RT_ALTO[1], RT_ALTO[2] + (f" • ART/TRT nº {k['art']}" if k.get('art') else f' • ART/TRT nº {AP}')]
     B.append(('assin', linhas_rt))
     B.append(('assin', [_v(k, 'proprietario'), 'Proprietário(a)' + (f" – {k['proprietario_doc']}" if k.get('proprietario_doc') else '')]))
+    return B
+
+
+def _conf_txt(l):
+    return l['conf'] + (f" – {l['conf_doc']}" if l.get('conf_doc') else '')
+
+
+def _geo_txt(l):
+    return (f"Longitude: {calc.gms4(l['lon'], 'L', 'O')}, Latitude: {calc.gms4(l['lat'], 'N', 'S')} e "
+            f"Altitude: {fa(l['h'])} m")
+
+
+def roteiro_rural(pr):
+    """memorial de imóvel rural pelas regras do INCRA (MTGIR 2ª ed.): coordenadas geodésicas SIRGAS 2000,
+    azimutes geodésicos (Puissant), distâncias horizontais e área no SGL – os mesmos números da planta"""
+    c = pr.cfg
+    k = c.get('carimbo', {})
+    lv = c.get('levantamento_info', {})
+    per = pr.per
+    L = per['lados']
+    area, perim = per['area'], per['perimetro']
+    rt = c.get('responsavel')
+    finalidade = c.get('finalidade_memorial') or AP
+    B = [('cab', 'MEMORIAL DESCRITIVO', c.get('memorial_subtitulo', 'IMÓVEL RURAL – GEORREFERENCIAMENTO (SIRGAS 2000)'))]
+    prop = _v(k, 'proprietario') + (f" – {k['proprietario_doc']}" if k.get('proprietario_doc') else '')
+    mat = (k.get('matricula') or 'Imóvel sem registro') if k.get('sem_registro') else _v(k, 'matricula')
+    B.append(('h', '1. IDENTIFICAÇÃO'))
+    ficha = [('Finalidade', finalidade), ('Proprietário(a) / detentor(a)', prop), ('Endereço / localização', _v(k, 'endereco')), ('Município / UF', _v(k, 'municipio')), ('Matrícula / Registro de Imóveis', mat)]
+    if k.get('denominacao'):
+        ficha.insert(2, ('Denominação do imóvel', k['denominacao']))
+    if k.get('cns'):
+        ficha.append(('CNS do cartório', k['cns']))
+    if k.get('ccir'):
+        ficha.append(('Código do imóvel (SNCR/CCIR)', k['ccir']))
+    ficha += [('Área (SGL)', f'{fa(area)} m² ({fa(area / 10000)} ha)'), ('Perímetro', f'{fa(perim)} m')]
+    if c.get('area_titulo'):
+        ficha.append(('Área do título / matrícula', f"{fa(float(c['area_titulo']))} m²"))
+    B.append(('ficha', ficha))
+    B.append(('h', '2. REFERÊNCIAS TÉCNICAS'))
+    B.append(('p', f"O levantamento foi executado por {_v(lv, 'metodo')}, em {_v(lv, 'data')}, a partir de {_v(lv, 'base')}, com "
+                   f"{_v(lv, 'precisao')}. Todas as coordenadas aqui descritas estão georreferenciadas ao Sistema Geodésico Brasileiro e "
+                   f"encontram-se representadas no Sistema de Referência SIRGAS 2000, com altitudes elipsoidais. Os azimutes são geodésicos, "
+                   f"calculados pelo problema inverso de Puissant; as distâncias horizontais, a área (fórmula de Gauss no Sistema Geodésico "
+                   f"Local) e o perímetro foram calculados conforme o Manual Técnico para Georreferenciamento de Imóveis Rurais – 2ª edição "
+                   f"(INCRA, Portaria nº 2.502/2022), item 3.8, e são os mesmos da planta que acompanha este memorial. Os tipos de vértice, "
+                   f"métodos de posicionamento e tipos de limite seguem o mesmo Manual. "
+                   f"Normas: {c.get('normas', 'MTGIR 2ª ed. e Manual de Limites e Confrontações (INCRA); ABNT NBR 13.133 e NBR 17.047.')}"))
+    if c.get('certificacao'):
+        B.append(('p', 'Peça complementar: a planta e o memorial descritivo oficiais são os gerados pelo SIGEF após a certificação do imóvel.'))
+    B.append(('h', '3. DESCRIÇÃO DO PERÍMETRO'))
+    B.append(('resumo', [('Área (SGL)', f'{fa(area)} m² ({fa(area / 10000)} ha)'), ('Perímetro', f'{fa(perim)} m'), ('Vértices', str(len(L)))]))
+    v0 = L[0]
+    runs = [('Inicia-se a descrição deste perímetro no vértice ', False), (v0['v'], True), (f", de coordenadas {_geo_txt(v0)}; ", False)]
+    for i, l in enumerate(L):
+        runs.append((f"deste, segue confrontando com {_conf_txt(l)}, com azimute de {calc.dms(l['az'])} e distância de {fa(l['dist'])} m, "
+                     f"até o vértice ", False))
+        runs.append((l['to'], True))
+        if i == len(L) - 1:
+            runs.append((f", ponto inicial da descrição deste perímetro, perfazendo a área de {fa(area)} m² ({fa(area / 10000)} ha) "
+                         f"e o perímetro de {fa(perim)} m.", False))
+        else:
+            runs.append((f", de coordenadas {_geo_txt(L[i + 1])}; ", False))
+    B.append(('pr', runs))
+    B.append(('h2', 'Tabela de coordenadas'))
+    cab = ['Vértice', 'Longitude', 'Latitude', 'Alt. h (m)', 'N (UTM)', 'E (UTM)', 'Para', 'Azimute', 'Dist. (m)']
+    lin = [[l['v'], calc.gms4(l['lon'], 'L', 'O'), calc.gms4(l['lat'], 'N', 'S'), fa(l['h']), fa(l['N']), fa(l['E']), l['to'],
+            calc.dms(l['az']), fa(l['dist'])] for l in L]
+    B.append(('tabela', cab, lin, [13, 15.5, 15.5, 8, 11, 10, 13, 9, 8]))
+    B.append(('nota', f"Sentido horário a partir do vértice mais ao norte ({v0['v']}). Coordenadas UTM (fuso {_v(c, 'fuso')}) apenas "
+                      f"para referência; os valores oficiais são os geodésicos."))
+    B.append(('h', '4. ENCERRAMENTO'))
+    B.append(('p', 'Declaro, para os devidos fins, que as informações constantes deste memorial descritivo correspondem ao levantamento '
+                   'realizado in loco e à planta que o acompanha, sob minha responsabilidade técnica.'))
+    B.append(('local', f"{k.get('municipio') or AP}, {_v(k, 'data').lower() if k.get('data') else AP}."))
+    if rt:
+        linhas_rt = [_v(rt, 'nome'), f"{_v(rt, 'titulo')} – Responsável Técnico", _v(rt, 'registro') +
+                     (f" • ART/TRT nº {k['art']}" if k.get('art') else f' • ART/TRT nº {AP}')]
+        if c.get('credenciado'):
+            linhas_rt.append(f"Credenciado INCRA: {c['credenciado']}")
+    else:
+        linhas_rt = [RT_ALTO[0], RT_ALTO[1], RT_ALTO[2] + (f" • ART/TRT nº {k['art']}" if k.get('art') else f' • ART/TRT nº {AP}')]
+    B.append(('assin', linhas_rt))
+    B.append(('assin', [_v(k, 'proprietario'), 'Proprietário(a)' + (f" – {k['proprietario_doc']}" if k.get('proprietario_doc') else '')]))
+    if c.get('assinaturas_confrontantes', True):
+        from .rural import PranchaRural
+        vistos = []
+        for l in L:
+            item = (l['conf'], l.get('conf_doc', ''))
+            if item in vistos or (PranchaRural._eh_publico(l.get('nome_conf', '')) and not l.get('doc_conf')):
+                continue
+            vistos.append(item)
+            B.append(('assin', [item[0], 'Confrontante' + (f' – {item[1]}' if item[1] else '')]))
     return B
 
 

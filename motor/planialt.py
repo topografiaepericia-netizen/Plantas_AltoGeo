@@ -528,6 +528,9 @@ class Prancha:
                     self.rel['erros'].append(f"BLOQUEIO: lado {lados[i]['v']}–{lados[i]['to']} sem medida no desenho.")
         self.medidas_ok = not any('sem medida' in e for e in self.rel['erros'])
 
+    def _txt_medida(self, l):
+        return f"{fa(l['dist'])} m"
+
     def _medida_lado(self, i, h, obliqua):
         F = self.F
         n = len(self.V)
@@ -540,7 +543,7 @@ class Prancha:
         M = (P + Q) / 2
         if self.LOTm.contains(Point(*(M + nr * 0.2))):
             nr = -nr                                       # nr aponta para fora
-        s = f"{fa(l['dist'])} m"
+        s = self._txt_medida(l)
         w = tw(s, h, True)
         rot = legivel(math.degrees(math.atan2(d[1], d[0])))
         if not obliqua:
@@ -802,7 +805,8 @@ class Prancha:
         F.text(FR[0] + 4, FR[1] + 5, val(c, 'local_linha'), 1.8, rgb=RED if c.get('local_linha') is None else None)
         F.text(FR[0] + 192, FR[1] + 12.5, f'ESCALA 1:{self.esc}', 2.6, 'PRANCHA_TITULOS', bold=True)
         gx, gy = FR[0] + 192, FR[1] + 5.0
-        passo_m = {100: 1, 200: 2, 250: 3, 500: 5, 750: 10, 1000: 10, 1500: 20, 2000: 20, 2500: 25, 5000: 50}[self.esc]
+        passo_m = {100: 1, 200: 2, 250: 3, 500: 5, 750: 10, 1000: 10, 1500: 20, 2000: 20, 2500: 25, 5000: 50,
+                   7500: 100, 10000: 100, 15000: 200, 20000: 250}[self.esc]
         L = passo_m / self.SC
         for k in range(4):
             x0 = gx + k * L
@@ -1017,7 +1021,7 @@ class Prancha:
         F, c = self.F, self.cfg
         RC0, RC1 = self.RC0, self.RC1
         mid = (RC0 + RC1) / 2
-        KB = (RC0, 10.0, RC1, 96.0)
+        KB = getattr(self, 'KB', (RC0, 10.0, RC1, 96.0))
         F.rect(*KB, lay='PRANCHA_MOLDURA')
         top = KB[3]
         lh = 5.6
@@ -1063,7 +1067,7 @@ class Prancha:
         y -= fh
         campo(RC0, RC1, 'ENDEREÇO:', val(k_, 'endereco'), 24)
         y -= fh
-        linhas = [('MUNICÍPIO:', val(k_, 'municipio'), 'INSCR. IMOB.:', val(k_, 'inscricao')),
+        linhas = self._linhas_carimbo(k_, a, folha) if hasattr(self, '_linhas_carimbo') else [('MUNICÍPIO:', val(k_, 'municipio'), 'INSCR. IMOB.:', val(k_, 'inscricao')),
                   ('MATRÍCULA:', val(k_, 'matricula'), 'CNS:', val(k_, 'cns')),
                   ('ÁREA:', f'{fa(a)} m² (levantada)', 'PERÍMETRO:', f"{fa(self.per['perimetro'])} m"),
                   ('ART/TRT nº:', val(k_, 'art'), 'ESCALA:', f'1:{self.esc}'),
@@ -1095,7 +1099,7 @@ class Prancha:
     def _conferir_layout(self):
         F = self.F
         txt = [(p, F.caixa(p['x'], p['y'], p['s'], p['h'], p['rot'], p['al'], p['bold'], 0.0)) for p in F.prims if p['t'] == 'tx']
-        moldura = box(25, 10, 410, 287)
+        moldura = getattr(self, 'MOLD', box(25, 10, 410, 287))
         sob = 0
         for i in range(len(txt)):
             pi_, gi = txt[i]

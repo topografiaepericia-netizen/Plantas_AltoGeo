@@ -45,6 +45,12 @@ def esperados(pr):
     """números que obrigatoriamente aparecem, formatados exatamente como na tabela analítica"""
     per = pr.per
     out = []
+    if pr.cfg.get('rural_incra'):
+        for l in per['lados']:
+            out += [('N ' + l['v'], fa(l['N'])), ('E ' + l['v'], fa(l['E'])), ('Lat ' + l['v'], calc.gms4(l['lat'], 'N', 'S')),
+                    ('Lon ' + l['v'], calc.gms4(l['lon'], 'L', 'O')), ('h ' + l['v'], fa(l['h'])),
+                    (f"Az {l['v']}-{l['to']}", calc.dms(l['az'])), (f"Dist {l['v']}-{l['to']}", fa(l['dist']))]
+        return out + [('Área', fa(per['area'])), ('Perímetro', fa(per['perimetro']))]
     for l in per['lados']:
         out += [('N ' + l['v'], fa(l['N'])), ('E ' + l['v'], fa(l['E'])), ('Lat ' + l['v'], calc.gms4(l['lat'], 'N', 'S')),
                 ('Lon ' + l['v'], calc.gms4(l['lon'], 'L', 'O')), (f"Az {l['v']}-{l['to']}", calc.dms(l['az'])),
@@ -53,8 +59,43 @@ def esperados(pr):
     return out
 
 
+def recalculo_rural(pr):
+    """1ª conferência (rural/INCRA): azimute pela solução geodésica exata (Karney, pyproj) em vez de Puissant,
+    distância 3.8.4 com geocêntricas do pyproj, área no SGL pelo pipeline topocêntrico do PROJ, UTM pela ida e volta"""
+    from pyproj import Geod
+    from . import sigef
+    erros = []
+    L = pr.per['lados']
+    G = Geod(ellps='GRS80')
+    tc = Transformer.from_crs('EPSG:4979', 'EPSG:4978', always_xy=True)
+    tu = Transformer.from_crs('EPSG:4674', f'EPSG:{pr.epsg}', always_xy=True)
+    n = len(L)
+    for i, l in enumerate(L):
+        q = L[(i + 1) % n]
+        az, _, _ = G.inv(l['lon'], l['lat'], q['lon'], q['lat'])
+        if abs(((az % 360 - l['az'] + 180) % 360) - 180) * 3600 > 0.01:
+            erros.append(f"Azimute {l['v']}-{l['to']}: solução exata {calc.dms(az % 360)} × planta {calc.dms(l['az'])}")
+        X1 = np.array(tc.transform(l['lon'], l['lat'], l['h']))
+        X2 = np.array(tc.transform(q['lon'], q['lat'], q['h']))
+        dh = math.sqrt(float(np.sum((X1 - X2) ** 2)) - (l['h'] - q['h']) ** 2)
+        if abs(dh - l['dist']) > 1e-4 or fa(dh) != fa(l['dist']):
+            erros.append(f"Distância {l['v']}-{l['to']}: recálculo {dh:.4f} m × planta {l['dist']:.4f} m")
+        e, nn = tu.transform(l['lon'], l['lat'])
+        if math.hypot(e - l['E'], nn - l['N']) > 1e-4:
+            erros.append(f"Coordenada UTM do {l['v']} diverge da geodésica")
+    a, _ = sigef.area_sgl([(l['lon'], l['lat'], l['h']) for l in L])
+    if abs(a - pr.per['area']) > 0.01 or fa(a) != fa(pr.per['area']):
+        erros.append(f"Área SGL: recálculo {a:.4f} m² × planta {pr.per['area']:.4f} m²")
+    p = sum(l['dist'] for l in L)
+    if fa(p) != fa(pr.per['perimetro']):
+        erros.append(f"Perímetro: recálculo {p:.4f} m × planta {pr.per['perimetro']:.4f} m")
+    return erros
+
+
 def recalculo(pr):
     """1ª conferência: refaz tudo das coordenadas brutas, por caminho diferente do calc.perimetro"""
+    if pr.cfg.get('rural_incra'):
+        return recalculo_rural(pr)
     erros = []
     L = pr.per['lados']
     E = np.array([l['E'] for l in L], dtype=float)
@@ -94,6 +135,15 @@ def recalculo(pr):
 def linhas_tabela(pr, modelo):
     """linhas esperadas, célula por célula, na ordem de cada tabela"""
     out = []
+    if pr.cfg.get('rural_incra'):
+        for l in pr.per['lados']:
+            if modelo == 'prancha':
+                out.append([l['v'], l['tipo'], calc.gms4(l['lon'], 'L', 'O'), calc.gms4(l['lat'], 'N', 'S'), fa(l['h']), fa(l['N']),
+                            fa(l['E']), l['metodo'], l['to'], calc.dms(l['az']), fa(l['dist']) + ' m', l['limite']])
+            else:
+                out.append([l['v'], calc.gms4(l['lon'], 'L', 'O'), calc.gms4(l['lat'], 'N', 'S'), fa(l['h']), fa(l['N']), fa(l['E']),
+                            l['to'], calc.dms(l['az']), fa(l['dist'])])
+        return out
     for l in pr.per['lados']:
         z = '–' if l['Z'] is None else fa(l['Z'])
         if modelo == 'prancha':
@@ -145,12 +195,18 @@ def conferir(pr, pdf_prancha, pdf_memorial, docx_memorial):
     tp = _texto_pdf(pdf_prancha)
     e2 = procurar(tp, itens, 'Prancha') + sequencia(tp, linhas_tabela(pr, 'prancha'), 'Prancha')
     tm, td = _texto_pdf(pdf_memorial), _texto_docx(docx_memorial)
+    from .memorial import rodape                                 # rodapé e nº de página quebram o texto entre páginas
+    for linha in rodape(pr)[0]:
+        if linha:
+            tm = tm.replace(linha, ' ')
+    tm = re.sub(r'Página \d+', ' ', tm)
     lm = linhas_tabela(pr, 'memorial')
     e3 = (procurar(tm, itens, 'Memorial PDF') + sequencia(tm, lm, 'Memorial PDF') +
           procurar(td, itens, 'Memorial Word') + tabela_docx(docx_memorial, lm))
     # descrição do perímetro: cada trecho com azimute, rumo, distância e vértice de chegada, na ordem
     for l in pr.per['lados']:
-        trecho = (f"azimute de {calc.dms(l['az'])} (rumo {calc.rumo(l['az'])}) e distância de {fa(l['dist'])} m, até o vértice {l['to']}")
+        trecho = (f"azimute de {calc.dms(l['az'])} e distância de {fa(l['dist'])} m, até o vértice {l['to']}" if pr.cfg.get('rural_incra') else
+                  f"azimute de {calc.dms(l['az'])} (rumo {calc.rumo(l['az'])}) e distância de {fa(l['dist'])} m, até o vértice {l['to']}")
         for nome, txt in (('Memorial PDF', tm), ('Memorial Word', td)):
             if _norm(trecho) not in _norm(txt):
                 e3.append(f"{nome}: descrição do trecho {l['v']}-{l['to']} não confere")

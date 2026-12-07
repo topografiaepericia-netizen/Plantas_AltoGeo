@@ -12,6 +12,8 @@ Rotas:
   POST /api/sigef/gerar               – confere os vértices e gera a Planilha Eletrônica do SIGEF (ODS)
   POST /api/sigef/aceite/{job}        – termo de responsabilidade do credenciado (libera o pagamento)
 
+  POST /api/rural/gerar               – imóvel rural pelas regras do INCRA: planta + memorial (+ planilha ODS se for certificação)
+
   POST /api/pagar/{job}               – cria a cobrança Pix (Asaas) e devolve o QR Code
   GET  /api/pagamento/{job}           – situação do pagamento (a tela consulta até cair)
   POST /api/asaas/webhook             – aviso automático de pagamento do Asaas
@@ -46,6 +48,7 @@ from motor.planialt import Prancha               # noqa: E402
 from motor import memorial, conferencia         # noqa: E402
 from motor import locacao, locacao_pdf, kml      # noqa: E402
 from motor import sigef                          # noqa: E402
+from motor.rural import PranchaRural             # noqa: E402
 from types import SimpleNamespace                # noqa: E402
 from servidor import externos as ext            # noqa: E402
 from servidor import chat                        # noqa: E402
@@ -470,14 +473,16 @@ def download(job: str, tipo: str, request: Request):
     ARQ['sigef_ods'] = ('sigef.ods', 'Planilha_SIGEF.ods', 'application/vnd.oasis.opendocument.spreadsheet')
     if tipo not in ARQ:
         raise HTTPException(404, 'Tipo inválido.')
-    if (tipo == 'sigef_ods') != (_tipo_job(d) == 'sigef'):
+    if tipo == 'sigef_ods' and _tipo_job(d) not in ('sigef', 'rural'):
+        raise HTTPException(404, 'Arquivo não pertence a este trabalho.')
+    if _tipo_job(d) == 'sigef' and tipo != 'sigef_ods':
         raise HTTPException(404, 'Arquivo não pertence a este trabalho.')
     rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
     if rel['erros']:
         raise HTTPException(409, 'A prancha tem erros bloqueantes e não pode ser baixada.')
     if not _autorizado(request, d):
         raise HTTPException(402, 'Pagamento pendente.')
-    if tipo == 'sigef_ods' and not os.path.exists(os.path.join(d, 'saida', 'sigef_aceite.json')):
+    if tipo == 'sigef_ods' and _tipo_job(d) == 'sigef' and not os.path.exists(os.path.join(d, 'saida', 'sigef_aceite.json')):
         raise HTTPException(409, 'Confira a tabela de vértices e aceite o termo de responsabilidade antes de baixar a planilha.')
     if tipo == 'loc_pontos' and not os.path.exists(os.path.join(d, 'saida', 'locacao_conferida.json')):
         raise HTTPException(409, 'Confira o encaixe no PDF/DXF e aceite o termo de responsabilidade antes de baixar os pontos para a estação/RTK.')
@@ -777,6 +782,82 @@ def sigef_aceite(job: str, request: Request, confirmo: str = Form(''), termo: st
     json.dump(aceite, open(os.path.join(d, 'saida', 'sigef_aceite.json'), 'w'), ensure_ascii=False)
     threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
     return {'ok': True}
+
+
+# ------------------------------------------------------------------ imóvel rural – planta e memorial pelas regras do INCRA
+@app.post('/api/rural/gerar')
+async def rural_gerar(vertices: UploadFile = File(...), config: str = Form(...), situacao: UploadFile | None = File(None)):
+    """planta + memorial de imóvel rural (MTGIR 2ª ed.); planilha ODS do SIGEF só quando for para certificação"""
+    try:
+        cfg = json.loads(config)
+        assert isinstance(cfg, dict)
+    except Exception:                                        # noqa: BLE001
+        raise HTTPException(400, 'Configuração inválida.')
+    if not _rt_ok(cfg):
+        raise HTTPException(400, RT_MSG)
+    _limpar_antigos()
+    job = uuid.uuid4().hex
+    pasta = os.path.join(JOBS, job)
+    os.makedirs(os.path.join(pasta, 'saida'))
+    open(os.path.join(pasta, 'tipo.txt'), 'w').write('rural')
+    arq = await _salvar(vertices, pasta, 'vertices', EXT_SIGEF)
+    cfg.pop('situacao_img', None)
+    if situacao is not None and situacao.filename:
+        cfg['situacao_img'] = os.path.basename(await _salvar(situacao, pasta, 'situacao', EXT_IMG))
+    cert = bool(cfg.get('certificacao'))
+
+    def _fazer():
+        bruto = open(arq, 'rb').read()
+        try:
+            texto = bruto.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            texto = bruto.decode('latin-1')
+        vs, avisos = sigef.ler_csv(texto, certificacao=cert)
+        cfg['epsg'] = _epsg_loc({}, cfg) if cfg.get('fuso') else None
+        if not cfg['epsg']:                                  # fuso pela longitude média (só desenho/UTM da tabela)
+            lons = [v['lon'] for v in vs if v.get('lon') is not None]
+            if len(lons) != len(vs):
+                raise ValueError('informe o fuso UTM (coordenadas E/N no arquivo)')
+            fz = int((sum(lons) / len(lons) + 180) // 6) + 1
+            sul = sum(v['lat'] for v in vs) < 0
+            cfg['epsg'] = (31960 if sul else 31954) + fz
+            cfg['fuso'] = f"{fz} {'S' if sul else 'N'}"
+        cfg['vertices'] = vs
+        json.dump({k: v for k, v in cfg.items()}, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
+        pr = PranchaRural(cfg, pasta)
+        pdf, dxf, rel = pr.gerar(os.path.join(pasta, 'saida'), 'prancha')
+        rel['avisos'] = avisos + rel['avisos']
+        _previa(pdf, os.path.join(pasta, 'previa.jpg'))
+        _salvar_dados_memorial(pr, os.path.join(pasta, 'saida', 'dados_memorial.json'))
+        try:
+            rt = cfg.get('responsavel') or {}
+            kml.salvar(os.path.join(pasta, 'saida', 'prancha'),
+                       kml.prancha(pr.per, pr.epsg, [], titulo='Geoprancha – ' + str((cfg.get('carimbo') or {}).get('endereco') or 'imóvel rural'),
+                                   rodape=f"RT: {rt.get('nome', '')} – {rt.get('registro', '')}"))
+        except Exception as e:                               # noqa: BLE001
+            rel['avisos'].append(f'KML/KMZ não gerado: {e}')
+        if cert:                                             # mesma lista de vértices → planilha do SIGEF
+            rs = sigef.gerar(vs, cfg, os.path.join(pasta, 'saida', 'sigef.ods'))
+            rel['erros'] += [f'SIGEF: {e}' for e in rs['erros'] if e not in rel['erros']]
+            rel['pendencias'] += rs.get('pendencias', [])
+            if not rs['erros']:
+                rel['conferencias'].append('Planilha ODS do SIGEF gerada com os mesmos vértices da planta.')
+        json.dump(rel, open(os.path.join(pasta, 'saida', 'prancha_conferencias.json'), 'w'), ensure_ascii=False, indent=1)
+        return pr, rel
+    try:
+        pr, rel = await run_in_threadpool(_fazer)
+    except ValueError as e:
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise HTTPException(422, f'Não foi possível gerar: {e}')
+    except Exception as e:                                   # noqa: BLE001
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise HTTPException(500, f'Falha ao gerar a planta rural: {e}')
+    threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
+    bloqueada = bool(rel['erros'])
+    return {'job': job, 'ok': not bloqueada, 'bloqueada': bloqueada, 'previa': f'/api/previa/{job}.jpg',
+            'area_m2': round(pr.per['area'], 4), 'perimetro_m': round(pr.per['perimetro'], 4), 'escala': pr.esc, 'folha': pr.folha_nome,
+            'sigef': cert and os.path.exists(os.path.join(pasta, 'saida', 'sigef.ods')),
+            'erros': rel['erros'], 'avisos': rel['avisos'], 'pendencias': rel['pendencias'], 'conferencias': rel['conferencias']}
 
 
 # ------------------------------------------------------------------ memorial (só depois de o profissional conferir a prancha)
