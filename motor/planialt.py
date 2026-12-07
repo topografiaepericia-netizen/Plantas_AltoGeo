@@ -658,7 +658,7 @@ class Prancha:
         rural = self.cfg.get('rural')
         a = self.per['area']
         l2 = f'{fa(a)} m²' + (f' ({fa(a / 10000)} ha)' if rural else '')
-        lines = [('ÁREA LEVANTADA', 1.6), (l2, 2.3), (f"Perímetro: {fa(self.per['perimetro'])} m", 1.4)]
+        lines = [(self.cfg.get('rotulo_area', 'ÁREA LEVANTADA'), 1.6), (l2, 2.3), (f"Perímetro: {fa(self.per['perimetro'])} m", 1.4)]
         wA = max(tw(s, h, True) for s, h in lines) / 2 + 0.6
         hA = 3.9
         CEN = np.array(self.LOTm.centroid.coords[0])

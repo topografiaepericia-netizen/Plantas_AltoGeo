@@ -46,7 +46,8 @@ class PranchaCadastral(PranchaRural):
         c.setdefault('normas', normas)
         c.setdefault('memorial_subtitulo', {'planimetrico': 'LEVANTAMENTO PLANIMÉTRICO CADASTRAL GEORREFERENCIADO',
                                             'usucapiao': 'PARA FINS DE USUCAPIÃO',
-                                            'retificacao': 'PARA FINS DE RETIFICAÇÃO DE ÁREA'}[fin])
+                                            'retificacao': 'PARA FINS DE RETIFICAÇÃO DE ÁREA',
+                                            'unificacao': 'IMÓVEL RESULTANTE DA UNIFICAÇÃO'}.get(fin, sub))
         if fin == 'usucapiao':
             c.setdefault('rotulo_proprietario', 'REQUERENTE')
         k_ = c.get('carimbo', {})

@@ -50,6 +50,8 @@ from motor import locacao, locacao_pdf, kml      # noqa: E402
 from motor import sigef                          # noqa: E402
 from motor.rural import PranchaRural             # noqa: E402
 from motor.cadastral import PranchaCadastral, FIN as CAD_FIN   # noqa: E402
+from motor.parcelamento import Parcelamento       # noqa: E402
+PARC_FIN = ('desmembramento', 'unificacao')
 from types import SimpleNamespace                # noqa: E402
 from servidor import externos as ext            # noqa: E402
 from servidor import chat                        # noqa: E402
@@ -67,7 +69,7 @@ RE_RECARGA = re.compile(r'^([0-9a-f]{32})-chat-([A-Za-z0-9_]+)$')
 
 app = FastAPI(title='Geoprancha', docs_url=None, redoc_url=None)
 origens = [o.strip() for o in os.environ.get('ALLOWED_ORIGINS', 'https://altogeo-plantas.netlify.app').split(',') if o.strip()]
-app.add_middleware(CORSMiddleware, allow_origins=origens, allow_methods=['GET', 'POST'], allow_headers=['*'])
+app.add_middleware(CORSMiddleware, allow_origins=origens, allow_methods=['GET', 'POST'], allow_headers=['*'], expose_headers=['Content-Disposition'])
 
 
 # ------------------------------------------------------------------ utilitários
@@ -110,7 +112,20 @@ ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'sai
         'saida/locacao_pontos.json': 'application/json', 'saida/prancha_aceite.json': 'application/json', 'saida/locacao_conferida.json': 'application/json',
         'saida/prancha.kml': KML_MIME, 'saida/prancha.kmz': KMZ_MIME, 'saida/locacao.kml': KML_MIME, 'saida/locacao.kmz': KMZ_MIME,
         'saida/sigef.ods': 'application/vnd.oasis.opendocument.spreadsheet', 'saida/sigef_aceite.json': 'application/json',
-        'saida/sigef_relatorio.json': 'application/json'}
+        'saida/sigef_relatorio.json': 'application/json', 'saida/pecas.json': 'application/json',
+        'saida/pranchas.pdf': 'application/pdf', 'saida/pacote.zip': 'application/zip'}
+
+
+def _extras(d):
+    """arquivos das peças múltiplas (desmembramento): plantas e memoriais de cada lote"""
+    p = os.path.join(d, 'saida', 'pecas.json')
+    if not os.path.exists(p):
+        return []
+    out = []
+    for pc in json.load(open(p)).get('lotes', []):
+        b = pc['arquivo']
+        out += [f'saida/{b}.pdf', f'saida/{b}.dxf', f'saida/dados_memorial_{b}.json', f'saida/memorial_{b}.pdf', f'saida/memorial_{b}.docx']
+    return out
 
 
 def _job_dir(job: str) -> str:
@@ -121,11 +136,12 @@ def _job_dir(job: str) -> str:
     if not os.path.isdir(d) and ext.armazem_ativo():
         rel = ext.buscar(f'{job}/saida/prancha_conferencias.json')
         if rel is not None:
-            for nome in list(ARQS) + ['pagamento.json', 'PAGO']:
-                dados = ext.buscar(f'{job}/{nome}')
-                if dados is not None:
-                    os.makedirs(os.path.dirname(os.path.join(d, nome)), exist_ok=True)
-                    open(os.path.join(d, nome), 'wb').write(dados)
+            for rodada in (0, 1):                             # 2ª rodada: arquivos dos lotes listados em pecas.json
+                for nome in (list(ARQS) + ['pagamento.json', 'PAGO']) if rodada == 0 else _extras(d):
+                    dados = ext.buscar(f'{job}/{nome}')
+                    if dados is not None:
+                        os.makedirs(os.path.dirname(os.path.join(d, nome)), exist_ok=True)
+                        open(os.path.join(d, nome), 'wb').write(dados)
     if not os.path.isdir(d):
         raise HTTPException(404, 'Trabalho não encontrado ou expirado.')
     return d
@@ -133,7 +149,7 @@ def _job_dir(job: str) -> str:
 
 def _guardar_job(job: str):
     d = os.path.join(JOBS, job)
-    for nome, tipo in ARQS.items():
+    for nome, tipo in list(ARQS.items()) + [(x, 'application/octet-stream') for x in _extras(d)]:
         p = os.path.join(d, nome)
         if os.path.exists(p):
             ext.guardar(p, f'{job}/{nome}', tipo)
@@ -301,8 +317,22 @@ def _gerar_sync(job, pasta, cfg):
     if not _rt_ok(cfg):
         raise ValueError(RT_MSG)
     json.dump(cfg, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
-    pr = PranchaCadastral(cfg, pasta) if cfg.get('finalidade') in CAD_FIN else Prancha(cfg, pasta)
-    pdf, dxf, rel = pr.gerar(os.path.join(pasta, 'saida'), 'prancha')
+    saida = os.path.join(pasta, 'saida')
+    lotes = []
+    if cfg.get('finalidade') in PARC_FIN:                   # desmembramento / unificação: planta geral (+ plantas dos lotes)
+        pa = Parcelamento(cfg, pasta)
+        rel = pa.gerar(saida)
+        pr = pa.geral
+        pdf = os.path.join(saida, 'prancha.pdf')
+        for nome_lote, arq, pl in pa.lotes:
+            _salvar_dados_memorial(pl, os.path.join(saida, f'dados_memorial_{arq}.json'))
+            lotes.append({'nome': nome_lote, 'arquivo': arq, 'area': round(pl.per['area'], 4)})
+        json.dump({'modo': cfg['finalidade'], 'lotes': lotes}, open(os.path.join(saida, 'pecas.json'), 'w'), ensure_ascii=False)
+        _pacote_pranchas(saida, lotes)
+        json.dump(rel, open(os.path.join(saida, 'prancha_conferencias.json'), 'w'), ensure_ascii=False, indent=1)
+    else:
+        pr = PranchaCadastral(cfg, pasta) if cfg.get('finalidade') in CAD_FIN else Prancha(cfg, pasta)
+        pdf, dxf, rel = pr.gerar(saida, 'prancha')
     _previa(pdf, os.path.join(pasta, 'previa.jpg'))
     _salvar_dados_memorial(pr, os.path.join(pasta, 'saida', 'dados_memorial.json'))
     try:                                                     # Google Earth: mesmas coordenadas da tabela analítica
@@ -320,9 +350,33 @@ def _gerar_sync(job, pasta, cfg):
             ext.apagar(f'{job}/saida/{f}') if hasattr(ext, 'apagar') else None
     threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
     bloqueada = bool(rel['erros'])
-    return rel, {'job': job, 'ok': not bloqueada, 'bloqueada': bloqueada, 'previa': f'/api/previa/{job}.jpg',
+    return rel, {'job': job, 'ok': not bloqueada, 'bloqueada': bloqueada, 'previa': f'/api/previa/{job}.jpg', 'lotes': lotes,
                  'area_m2': round(pr.per['area'], 4), 'perimetro_m': round(pr.per['perimetro'], 4), 'escala': pr.esc,
                  'erros': rel['erros'], 'avisos': rel['avisos'], 'pendencias': rel['pendencias'], 'conferencias': rel['conferencias']}
+
+
+def _pacote_pranchas(saida, lotes):
+    """PDF único com todas as pranchas (geral + lotes)"""
+    from pypdf import PdfWriter
+    w = PdfWriter()
+    for b in ['prancha'] + [x['arquivo'] for x in lotes]:
+        w.append(os.path.join(saida, b + '.pdf'))
+    w.write(os.path.join(saida, 'pranchas.pdf'))
+
+
+def _pacote_zip(d):
+    """ZIP com todas as peças do trabalho (PDF, DXF, KML/KMZ, memoriais)"""
+    import zipfile
+    saida = os.path.join(d, 'saida')
+    z = os.path.join(saida, 'pacote.zip')
+    nomes = ['prancha.pdf', 'prancha.dxf', 'prancha.kml', 'prancha.kmz', 'memorial.pdf', 'memorial.docx', 'sigef.ods']
+    nomes += [x.split('/', 1)[1] for x in _extras(d) if x.endswith(('.pdf', '.dxf', '.docx'))]
+    with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for n in nomes:
+            p = os.path.join(saida, n)
+            if os.path.exists(p):
+                zf.write(p, n.replace('prancha', 'Planta_Geral') if os.path.exists(os.path.join(saida, 'pecas.json')) else n)
+    return z
 
 
 async def _gerar_job(job, pasta, cfg):
@@ -472,6 +526,10 @@ def download(job: str, tipo: str, request: Request):
                 'loc_pontos': (f'pontos_locacao.{pts_ext}', f'Pontos_Locacao.{pts_ext}', 'text/plain'),
                 'loc_kml': ('locacao.kml', 'Locacao_de_Obra.kml', KML_MIME), 'loc_kmz': ('locacao.kmz', 'Locacao_de_Obra.kmz', KMZ_MIME)})
     ARQ['sigef_ods'] = ('sigef.ods', 'Planilha_SIGEF.ods', 'application/vnd.oasis.opendocument.spreadsheet')
+    ARQ['pacote'] = ('pacote.zip', 'Geoprancha_pecas.zip', 'application/zip')
+    if os.path.exists(os.path.join(d, 'saida', 'pecas.json')) and json.load(open(os.path.join(d, 'saida', 'pecas.json'))).get('lotes'):
+        ARQ['pdf'] = ('pranchas.pdf', 'Pranchas_Desmembramento.pdf', 'application/pdf')
+        ARQ['memorial_docx'] = ('memorial.docx', 'Memoriais_Word.zip', 'application/zip')
     if tipo not in ARQ:
         raise HTTPException(404, 'Tipo inválido.')
     if tipo == 'sigef_ods' and _tipo_job(d) not in ('sigef', 'rural'):
@@ -487,6 +545,8 @@ def download(job: str, tipo: str, request: Request):
         raise HTTPException(409, 'Confira a tabela de vértices e aceite o termo de responsabilidade antes de baixar a planilha.')
     if tipo == 'loc_pontos' and not os.path.exists(os.path.join(d, 'saida', 'locacao_conferida.json')):
         raise HTTPException(409, 'Confira o encaixe no PDF/DXF e aceite o termo de responsabilidade antes de baixar os pontos para a estação/RTK.')
+    if tipo == 'pacote':
+        _pacote_zip(d)
     arq, nome, mime = ARQ[tipo]
     p = os.path.join(d, 'saida', arq)
     if not os.path.exists(p):
@@ -882,7 +942,30 @@ async def gerar_memorial(job: str, request: Request, confirmo: str = Form(''), f
     pr.cfg['finalidade_memorial'] = fin
     saida = os.path.join(d, 'saida')
 
+    pecas = json.load(open(os.path.join(saida, 'pecas.json'))) if os.path.exists(os.path.join(saida, 'pecas.json')) else {}
+
     def _fazer():
+        if pecas.get('modo') == 'desmembramento':          # um memorial por lote, cada um conferido com a sua planta
+            from pypdf import PdfWriter
+            ok_t, erros_t, resumo_t, pend_t = True, [], [], False
+            w = PdfWriter()
+            for lt in pecas['lotes']:
+                prl = _carregar_dados_memorial(os.path.join(saida, f"dados_memorial_{lt['arquivo']}.json"))
+                prl.cfg['finalidade_memorial'] = fin
+                mp, md, pend = memorial.gerar(prl, saida, nome=f"memorial_{lt['arquivo']}")
+                ok, erros, resumo = conferencia.conferir(prl, os.path.join(saida, lt['arquivo'] + '.pdf'), mp, md)
+                ok_t &= ok
+                pend_t |= pend
+                erros_t += [f"{lt['nome']}: {e}" for e in erros]
+                resumo_t += [f"{lt['nome']} – {r}" for r in resumo]
+                w.append(mp)
+            w.write(os.path.join(saida, 'memorial.pdf'))
+            import zipfile
+            with zipfile.ZipFile(os.path.join(saida, 'memorial.docx'), 'w') as zf:   # Word: um arquivo por lote (entregue em ZIP)
+                for lt in pecas['lotes']:
+                    zf.write(os.path.join(saida, f"memorial_{lt['arquivo']}.docx"), f"Memorial_{lt['nome'].replace(' ', '_')}.docx")
+            return dict(ok=ok_t, erros=erros_t, resumo=resumo_t, pendencias=pend_t, finalidade=fin,
+                        confirmado_em=datetime.datetime.now(datetime.timezone.utc).isoformat())
         mp, md, pend = memorial.gerar(pr, saida)
         ok, erros, resumo = conferencia.conferir(pr, os.path.join(saida, 'prancha.pdf'), mp, md)
         return dict(ok=ok, erros=erros, resumo=resumo, pendencias=pend, finalidade=fin,

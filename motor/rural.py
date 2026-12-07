@@ -182,7 +182,7 @@ class PranchaRural(Prancha):
         topo_kb = base_tab - 5.0 if assin else 100.0          # carimbo alinhado com o quadro de assinaturas
         self.KB = (self.RC0, 10.0, self.RC1, topo_kb)
         self._carimbo(f'01/01 – {nome}')
-        qa = (self.RC0, topo_kb + 5.0, self.RC1, topo_kb + 5.0 + (30.0 if self.cfg.get('area_titulo') else 21.0))
+        qa = (self.RC0, topo_kb + 5.0, self.RC1, topo_kb + 5.0 + self._altura_quadro_areas())
         self._quadro_areas(qa)
         h_conf = 9.0 + 7.5 * len(self._grupos())
         topo_conf = max(topo_tab, qa[3] + 5.0 + h_conf)       # alinhado com o topo da tabela quando couber
@@ -195,6 +195,10 @@ class PranchaRural(Prancha):
                 sse = (self.RC0, topo_conf + 5.0, self.RC1, base_sit - 5.0)
             elif sobra > 0:
                 topo_conf = base_sit - 5.0
+        if self.cfg.get('situacao_lotes') and not sse:       # planta individual de lote: situação da gleba sempre presente
+            topo_conf = min(topo_conf, max(qa[3] + 5.0 + h_conf, topo_tab))
+            alto = 48.0 if not h_sit or H - 10.0 - (topo_conf + 53.0) < h_sit else max(48.0, H - 10.0 - h_sit - 5.0 - topo_conf - 5.0)
+            sse = (self.RC0, topo_conf + 5.0, self.RC1, topo_conf + 5.0 + alto)
         cb = (self.RC0, qa[3] + 5.0, self.RC1, topo_conf)
         self._confrontacoes_rural(cb)
         if sse:
@@ -248,10 +252,13 @@ class PranchaRural(Prancha):
         self.CLm = []
         self.P1 = np.array(F.mm(self.V[0]['E'], self.V[0]['N']))
         self.P2 = np.array(F.mm(self.V[1]['E'], self.V[1]['N']))
+        self._desenhar_extra()
         self._norte()
         self._rotulos_vertices()
         self._medidas()
-        self._texto_area()
+        if not getattr(self, 'sem_texto_area', False):
+            self._texto_area()
+        self._medidas_extra()
         self._confrontantes_rural()
         self._grade_rotulos()
         self.cfg.setdefault('titulo', 'PLANTA TOPOGRÁFICA – IMÓVEL RURAL')
@@ -296,6 +303,15 @@ class PranchaRural(Prancha):
                 self.rel['erros'].append(f"Nome do vértice {v['v']} sem espaço junto ao vértice.")
 
     def _desenhar_via(self):
+        pass
+
+    def _altura_quadro_areas(self):
+        return 30.0 if self.cfg.get('area_titulo') else 21.0
+
+    def _desenhar_extra(self):
+        pass
+
+    def _medidas_extra(self):
         pass
 
     def _txt_medida(self, l):
@@ -542,10 +558,28 @@ class PranchaRural(Prancha):
     def _situacao_sem_escala(self, SB):
         """croqui vetorial do imóvel com as vias e os confrontantes, sem escala, norte para cima"""
         F = self.F
-        y = _quadro(F, *SB, 'SITUAÇÃO – SEM ESCALA')
+        lotes = self.cfg.get('situacao_lotes')
+        y = _quadro(F, *SB, self.cfg.get('titulo_situacao', 'SITUAÇÃO – SEM ESCALA'))
         x0, y0, x1, y1 = SB[0] + 6, SB[1] + 9, SB[2] - 6, y - 6
         P = [(v['E'], v['N']) for v in self.V]
-        ex = [P] + [ln for ln in getattr(self, 'via', {}).values()]
+        if lotes:                                              # gleba com os lotes numerados; lote atual destacado
+            from shapely.ops import unary_union as _uu
+            G = _uu([Polygon(l['coords']) for l in lotes])
+            bx0, by0, bx1, by1 = G.bounds
+            cx, cy = (bx0 + bx1) / 2, (by0 + by1) / 2
+            k = min((x1 - x0) / ((bx1 - bx0) * 1.25 or 1), (y1 - y0) / ((by1 - by0) * 1.25 or 1))
+            mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+            T = lambda p: (mx + (p[0] - cx) * k, my + (p[1] - cy) * k)
+            for l in lotes:
+                poly = [T(p) for p in l['coords']]
+                if l.get('atual'):
+                    F.hatch([poly], 'PERIMETRO_FUNDO', (250, 205, 205))
+                F.pline(poly, 'PERIMETRO' if l.get('atual') else 'DIVISA_LOTES', closed=True)
+                c = Polygon(poly).representative_point()
+                F.text(c.x, c.y, l['nome'], 1.5 if l.get('atual') else 1.3, 'TEXTO_LOTES', al='MC', bold=bool(l.get('atual')), ocupa=False)
+            F.pline([T(p) for p in G.exterior.coords], 'PERIMETRO', closed=True)
+            F.text((SB[0] + SB[2]) / 2, SB[1] + 3.5, 'Croqui sem escala – norte para cima', 1.3, al='MC', ocupa=False)
+            return
         bx0, by0, bx1, by1 = self.LOT.bounds
         cx, cy = (bx0 + bx1) / 2, (by0 + by1) / 2
         k = min((x1 - x0) / ((bx1 - bx0) * 1.9 or 1), (y1 - y0) / ((by1 - by0) * 1.9 or 1))

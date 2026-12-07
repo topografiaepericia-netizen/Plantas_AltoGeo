@@ -50,6 +50,10 @@ def roteiro(pr):
     mat = (k.get('matricula') or 'Imóvel sem registro') if k.get('sem_registro') else _v(k, 'matricula')
     B.append(('h', '1. IDENTIFICAÇÃO'))
     extra = [('Área do título / matrícula', f"{fa(float(c['area_titulo']))} m²")] if c.get('area_titulo') else []
+    if c.get('finalidade') == 'unificacao' and c.get('partes'):
+        extra.append(('Origem', 'Unificação de ' + ', '.join(p['nome'] for p in c['partes'])))
+    if c.get('area_origem'):
+        extra.append(('Área total da matrícula de origem', f"{fa(float(c['area_origem']))} m²"))
     B.append(('ficha', [
         ('Finalidade', finalidade),
         ('Requerente' if c.get('rotulo_proprietario') == 'REQUERENTE' else 'Proprietário(a)', prop),

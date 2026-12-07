@@ -109,6 +109,21 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
   <div class="err" id="errPer"></div>
 </div>
 
+<div id="blocoPartes" style="display:none">
+<h2 id="p_tit">Lotes propostos</h2>
+<div class="card">
+  <p style="font-size:12px;color:#666;margin:0 0 6px">O perímetro marcado acima é o da gleba (desmembramento) ou do imóvel unificado (unificação). Aqui vai cada parte com os pontos
+    do levantamento em sentido horário. Os pontos das divisas novas têm de existir no arquivo. O sistema confere: partes sem sobreposição, soma = área total
+    (diferença 0,00 m²), lote mínimo e testada; os confrontantes de cada lote saem automaticamente (lote vizinho ou confrontante da divisa da gleba).</p>
+  <textarea id="p_txt" rows="5"></textarea>
+  <div class="linha so_desm">
+    <label class="campo">Lote mínimo (m²)<input id="p_min" value="125"></label>
+    <label class="campo">Testada mínima (m)<input id="p_test" value="5"></label>
+    <label class="campo">Lei de parcelamento (fonte dos mínimos)<input id="p_lei" placeholder="Lei 6.766/79, art. 4º, II (na falta de lei municipal)"></label>
+  </div>
+</div>
+</div>
+
 <h2>4. Confrontantes (um por lado)</h2>
 <div class="card"><p style="font-size:12px;color:#666;margin:0 0 6px">Se o confrontante tiver matrícula, informe matrícula e CNS; se não tiver, nome e CPF ou razão social e CNPJ.</p>
 <table><thead><tr><th style="width:100px">Lado</th><th>Confrontante (nome, via ou inscrição)</th><th style="width:170px">CPF/CNPJ</th><th style="width:110px">Matrícula</th><th style="width:100px">CNS</th></tr></thead><tbody id="tbConf"></tbody></table></div>
@@ -343,6 +358,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
       <button id="btnMemPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Memorial PDF</button>
       <button id="btnMemDoc2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Memorial Word</button>
     </div>
+    <div style="margin-top:8px"><button id="btnZip2">Baixar pacote completo (ZIP)</button></div>
     <div id="sigefBtns2" style="display:none;margin-top:8px">
       <button id="btnSigef2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Baixar planilha SIGEF (ODS)</button>
     </div>
@@ -436,18 +452,25 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 <script>
 const API = location.hostname.endsWith('netlify.app') ? 'https://altogeo-motor.onrender.com' : '';   // tela servida pelo próprio servidor (onrender.com ou geoprancha.com.br)
 const $ = id => document.getElementById(id);
-const FIN = [['Planialtimétrico', 'Curvas, cotas e via', true], ['Planimétrico cadastral', 'Perímetro, via e tabela', true], ['Desmembramento', 'em breve', false],
-  ['Unificação', 'em breve', false], ['Retificação de área', 'Título × levantado, anuências', true], ['Usucapião', 'Requerente e confinantes', true], ['Imóvel rural (INCRA)', 'Planta, memorial e SIGEF', true],
+const FIN = [['Planialtimétrico', 'Curvas, cotas e via', true], ['Planimétrico cadastral', 'Perímetro, via e tabela', true], ['Desmembramento', 'Planta geral + lotes', true],
+  ['Unificação', 'Matrículas → imóvel único', true], ['Retificação de área', 'Título × levantado, anuências', true], ['Usucapião', 'Requerente e confinantes', true], ['Imóvel rural (INCRA)', 'Planta, memorial e SIGEF', true],
   ['Mapa de declividade', 'em breve', false], ['Volumetria', 'em breve', false]];
 FIN.splice(1, 0, ['Locação de obra', 'Encaixe de projeto', true]);
 let modo = 'planta', finPlanta = 'planialtimetrico';
-const FIN_PLANTA = { 'Planialtimétrico': 'planialtimetrico', 'Planimétrico cadastral': 'planimetrico', 'Usucapião': 'usucapiao', 'Retificação de área': 'retificacao' };
-const MEM_FIN = { planialtimetrico: '', planimetrico: 'Levantamento topográfico planimétrico cadastral', usucapiao: 'Para fins de usucapião', retificacao: 'Para fins de retificação de área' };
+const FIN_PLANTA = { 'Planialtimétrico': 'planialtimetrico', 'Planimétrico cadastral': 'planimetrico', 'Usucapião': 'usucapiao', 'Retificação de área': 'retificacao',
+  'Desmembramento': 'desmembramento', 'Unificação': 'unificacao' };
+const MEM_FIN = { planialtimetrico: '', planimetrico: 'Levantamento topográfico planimétrico cadastral', usucapiao: 'Para fins de usucapião',
+  retificacao: 'Para fins de retificação de área', desmembramento: 'Para fins de desmembramento', unificacao: 'Para fins de unificação de matrículas' };
 function ajustarFinPlanta() {
   const alt = finPlanta === 'planialtimetrico';
   document.querySelectorAll('.so_alt').forEach(x => x.style.display = alt ? '' : 'none');
   document.querySelectorAll('.so_cad').forEach(x => x.style.display = alt ? 'none' : '');
   $('c_assin').checked = finPlanta === 'usucapiao' || finPlanta === 'retificacao';
+  const parc = finPlanta === 'desmembramento' || finPlanta === 'unificacao';
+  $('blocoPartes').style.display = parc ? '' : 'none';
+  document.querySelectorAll('.so_desm').forEach(x => x.style.display = finPlanta === 'desmembramento' ? '' : 'none');
+  $('p_txt').placeholder = finPlanta === 'unificacao' ? 'Mat. 1.234 (182,04): V13, V2, V40, V41\nMat. 5.678 (184,19): V40, V2, V98, V41' : 'Lote 01: V13, V40, V41, V85\nLote 02: V40, V2, V98, V41';
+  $('p_tit').textContent = finPlanta === 'unificacao' ? 'Matrículas a unificar (uma por linha: nome (área do registro): pontos em ordem)' : 'Lotes propostos (um por linha: nome: pontos em ordem)';
 }
 FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.className = 'opc' + (i === 0 ? ' sel' : on ? '' : ' off'); d.innerHTML = `<b>${t}</b><span>${s}</span>`;
   if (on) d.onclick = () => { [...$('finalidades').children].forEach(x => x.classList.remove('sel')); d.classList.add('sel');
@@ -551,6 +574,21 @@ $('btnGerar').onclick = async () => {
     cfg.finalidade = finPlanta; cfg.assinaturas_confrontantes = $('c_assin').checked; cfg.carimbo.sem_registro = $('c_semreg').checked;
     if (v('c_atit')) cfg.area_titulo = Number(v('c_atit').replace(/\./g, '').replace(',', '.'));
     if (finPlanta === 'retificacao' && !cfg.area_titulo) { $('errGerar').textContent = 'Na retificação, informe a área do título/matrícula (item 5).'; return; }
+    if (finPlanta === 'desmembramento' || finPlanta === 'unificacao') {
+      const num = t => Number(String(t).replace(/\./g, '').replace(',', '.'));
+      const partes = [];
+      for (const ln of $('p_txt').value.split('\n').map(x => x.trim()).filter(Boolean)) {
+        const m = ln.match(/^(.+?)\s*(?:\(([\d.,]+)\s*(?:m²|m2)?\))?\s*:\s*(.+)$/);
+        if (!m) { $('errGerar').textContent = 'Linha das partes fora do formato "nome: pontos": ' + ln; return; }
+        const pts = m[3].split(/[,;\s]+/).filter(Boolean);
+        const falta = pts.filter(n => !dados.pontos.some(p => p.n === n));
+        if (falta.length) { $('errGerar').textContent = `${m[1]}: pontos não encontrados no arquivo: ${falta.join(', ')}`; return; }
+        partes.push(Object.assign({ nome: m[1].trim(), pontos: pts }, m[2] ? { area_registro: num(m[2]) } : {}));
+      }
+      if (partes.length < 2) { $('errGerar').textContent = 'Informe pelo menos 2 partes (lotes ou matrículas).'; return; }
+      cfg.partes = partes;
+      if (finPlanta === 'desmembramento') { cfg.lote_minimo = num($('p_min').value || 125); cfg.testada_minima = num($('p_test').value || 5); cfg.lei_parcelamento = v('p_lei'); }
+    }
   }
   cfg.responsavel = { nome: v('r_nome'), titulo: v('r_tit'), registro: v('r_reg'),
     empresa: v('r_emp'), contato: v('r_cont') };
@@ -564,6 +602,7 @@ $('btnGerar').onclick = async () => {
     if (j.erro) throw new Error(j.erro);
     mostrar(j);
     if (finPlanta !== 'planialtimetrico') { $('chatBox').style.display = 'none'; $('m_fin').value = MEM_FIN[finPlanta]; }
+    if (j.lotes && j.lotes.length) $('resumo').innerHTML += `<br>${j.lotes.length} plantas individuais de lote + planta geral (todas no PDF e no pacote ZIP)`;
   } catch (e) { $('errGerar').textContent = e.message; }
   $('btnGerar').disabled = false; $('infoGerar').textContent = '';
 };
@@ -590,12 +629,14 @@ async function baixar(tipo) {
   try {
     const r = await fetch(`${API}/api/download/${job}/${tipo}`, { headers: { 'x-admin-token': $('token').value } });
     if (!r.ok) throw new Error(await erroDe(r));
-    const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = ({ loc_pdf: 'Locacao_de_Obra.pdf', loc_dxf: 'Locacao_de_Obra.dxf', loc_pontos: 'Pontos_Locacao.' + (window.locExt || 'csv'), loc_kml: 'Locacao_de_Obra.kml', loc_kmz: 'Locacao_de_Obra.kmz', kml: 'Prancha_Geoprancha.kml', kmz: 'Prancha_Geoprancha.kmz', pdf: 'Prancha_Geoprancha.pdf', dxf: 'Prancha_Geoprancha.dxf', memorial_pdf: 'Memorial_Descritivo.pdf', memorial_docx: 'Memorial_Descritivo.docx', sigef_ods: 'Planilha_SIGEF.ods' })[tipo]; a.click(); URL.revokeObjectURL(a.href);
+    const cdh = r.headers.get('content-disposition') || ''; const fn = (cdh.match(/filename="?([^";]+)"?/) || [])[1];
+    const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fn || ({ loc_pdf: 'Locacao_de_Obra.pdf', loc_dxf: 'Locacao_de_Obra.dxf', loc_pontos: 'Pontos_Locacao.' + (window.locExt || 'csv'), loc_kml: 'Locacao_de_Obra.kml', loc_kmz: 'Locacao_de_Obra.kmz', kml: 'Prancha_Geoprancha.kml', kmz: 'Prancha_Geoprancha.kmz', pdf: 'Prancha_Geoprancha.pdf', dxf: 'Prancha_Geoprancha.dxf', memorial_pdf: 'Memorial_Descritivo.pdf', memorial_docx: 'Memorial_Descritivo.docx', sigef_ods: 'Planilha_SIGEF.ods', pacote: 'Geoprancha_pecas.zip' })[tipo]; a.click(); URL.revokeObjectURL(a.href);
   } catch (e) { $('errDown').textContent = e.message; }
 }
 function liberar(ok) { ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i => $(i).disabled = !ok); $('pagoBox').style.display = ok ? 'block' : 'none';
   ['btnPdf2', 'btnDxf2', 'btnKml2', 'btnKmz2', 'btnMemPdf2', 'btnMemDoc2'].forEach(i => $(i).style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'none' : '');
   $('sigefBtns2').style.display = (typeof modo !== 'undefined' && modo === 'sigef' && window.temSigef) ? 'block' : 'none';
+  $('btnZip2').style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'none' : '';
   $('locBtns2').style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'block' : 'none';
   $('locConfBox').style.display = (ok && typeof modo !== 'undefined' && modo === 'locacao') ? 'block' : 'none';
   if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; $('pixBox').style.display = 'none';
@@ -828,6 +869,7 @@ $('s_btnGerar').onclick = async () => {
   $('s_btnGerar').disabled = false; $('s_info').textContent = '';
 };
 $('btnSigef2').onclick = () => baixar('sigef_ods');
+$('btnZip2').onclick = () => baixar('pacote');
 </script>
 </body>
 </html>
