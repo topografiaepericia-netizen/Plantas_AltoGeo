@@ -1090,6 +1090,13 @@ async def matricula_ler(request: Request, arquivo: UploadFile = File(...)):
         if ext_ == '.pdf':
             txt = subprocess.run(['pdftotext', '-enc', 'UTF-8', cam, '-'], capture_output=True, text=True, timeout=60).stdout
             d = mat.ler_texto(txt)
+            if len(d['vertices']) < 3:                    # planta topográfica: tabela de coordenadas
+                lay = subprocess.run(['pdftotext', '-layout', '-enc', 'UTF-8', cam, '-'], capture_output=True, text=True, timeout=60).stdout
+                vt = mat.ler_tabela(lay)
+                if len(vt) >= 3:
+                    d['vertices'] = vt
+                    d['areas'] = [{'vertices': vt, 'area_escrita_m2': d.get('area_escrita_m2')}]
+                    d['fonte'] = 'tabela de coordenadas da planta (PDF)'
             if len(d['vertices']) < 3:
                 d = None                                  # PDF escaneado (imagem): vai para a leitura por IA
         if d is None:

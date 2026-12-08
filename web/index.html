@@ -62,28 +62,60 @@ details summary{cursor:pointer;font-size:14px;margin:6px 0}
 footer{font-size:12px;color:#777;text-align:center;padding:18px}
 @media(max-width:860px){.res{grid-template-columns:1fr}}
 @media(max-width:640px){header .sl{display:none}#status{white-space:nowrap}}
+#perfilTela{position:fixed;inset:0;background:rgba(244,247,245,.97);z-index:50;display:none;align-items:center;justify-content:center;padding:18px}
+#perfilTela .caixa{max-width:720px;width:100%;text-align:center}
+#perfilTela .ops{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+#perfilTela button.perf{background:#fff;border:2px solid var(--lin);border-radius:14px;padding:22px 16px;cursor:pointer;text-align:center;font:inherit;color:var(--esc)}
+#perfilTela button.perf:hover{border-color:var(--marca2);background:#f0faf5}
+#perfilTela button.perf b{display:block;font-size:18px;margin:8px 0 4px}#perfilTela button.perf span{font-size:13px;color:#555}
+#perfilTela .ic{font-size:40px}
+body.corretor main>*:not(#matBox):not(#corretorTopo){display:none!important}
+body.corretor #matDesc,body.corretor #matIc{display:none}
+@media(max-width:640px){header .trocaPerfil{font-size:11px;margin-right:4px!important}#status{font-size:11px}}
+.trocaPerfil{white-space:nowrap}
+@media(max-width:640px){.matTab input{width:105px!important}.matTab td{padding:3px 2px}}
+#corretorTopo{display:none}body.corretor #corretorTopo{display:block}
+.trocaPerfil{font-size:12px;color:#555;cursor:pointer;text-decoration:underline;background:none;border:0;padding:0;font:inherit}
+@media(max-width:640px){#perfilTela .ops{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
+<div id="perfilTela" role="dialog" aria-modal="true" aria-labelledby="perfilTit">
+  <div class="caixa">
+    <img src="assets/geoprancha_simbolo.svg" alt="" style="height:46px">
+    <h1 id="perfilTit" style="margin:8px 0 4px">Bem-vindo ao Geoprancha</h1>
+    <p class="sub" style="margin:0">Quem é você?</p>
+    <div class="ops">
+      <button type="button" class="perf" data-perfil="profissional"><div class="ic">📐</div><b>Profissional da Topografia</b><span>Agrimensor ou técnico: plantas, memoriais, locação de obra, georreferenciamento (SIGEF) e KML.</span></button>
+      <button type="button" class="perf" data-perfil="corretor"><div class="ic">🏠</div><b>Corretor de Imóveis</b><span>Foto ou PDF da matrícula ou da planta topográfica → perímetro do imóvel no Google Earth.</span></button>
+    </div>
+  </div>
+</div>
 <header>
   <a class="logo" href="./" aria-label="Geoprancha"><img src="assets/geoprancha_simbolo.svg" alt=""><span class="wm"><span>geo</span><b>prancha</b></span></a>
   <div class="sl">PLANTAS · MEMORIAIS · LOCAÇÃO</div>
   <div class="esp"></div>
+  <button type="button" class="trocaPerfil" data-troca style="margin-right:10px">trocar perfil</button>
   <div id="status">verificando servidor…</div>
 </header>
 <main>
+<div id="corretorTopo">
+  <h1 style="margin-bottom:4px">Veja o imóvel no Google Earth</h1>
+  <p class="sub">Mande a foto ou o PDF da matrícula georreferenciada ou da planta topográfica. O sistema lê as coordenadas dos vértices, você confere e baixa o arquivo que abre direto no Google Earth.
+  <button type="button" class="trocaPerfil" data-troca>Sou profissional da topografia</button></p>
+</div>
 <h1>Novo trabalho</h1>
 <p class="sub">Fase de testes. Disponíveis: planialtimétrico em A3, locação de obra (encaixe de projeto) e imóvel rural pelas regras do INCRA (planta, memorial e planilha do SIGEF). As outras finalidades e formatos entram nas próximas etapas.</p>
 
 <div id="matBox" class="card" style="margin-bottom:14px;border:2px solid var(--marca2)">
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-    <div style="font-size:30px;line-height:1">🌎</div>
-    <div style="flex:1;min-width:240px">
-      <b style="font-size:16px">Matrícula → Google Earth (grátis)</b>
-      <div style="font-size:13px;color:#555">Tire uma foto ou mande o PDF da matrícula georreferenciada e receba o KMZ para abrir o perímetro no Google Earth.</div>
+    <div id="matIc" style="font-size:30px;line-height:1">🌎</div>
+    <div style="flex:1;min-width:240px" id="matDesc">
+      <b style="font-size:16px">Matrícula ou planta → Google Earth (grátis)</b>
+      <div style="font-size:13px;color:#555">Tire uma foto ou mande o PDF da matrícula georreferenciada ou da planta topográfica e receba o KMZ para abrir o perímetro no Google Earth.</div>
     </div>
     <label class="btnArq" style="display:inline-block;cursor:pointer;padding:9px 14px;border-radius:8px;background:var(--marca2);color:#fff;font-weight:700;font-size:14px">
-      📷 Foto ou PDF da matrícula<input type="file" id="matArq" accept=".pdf,.png,.jpg,.jpeg,.webp,image/*" style="display:none"></label>
+      📷 Foto ou PDF da matrícula ou planta<input type="file" id="matArq" accept=".pdf,.png,.jpg,.jpeg,.webp,image/*" style="display:none"></label>
   </div>
   <div id="matInfo" style="font-size:13px;margin-top:8px"></div>
   <div id="matRes" style="display:none;margin-top:10px">
@@ -96,7 +128,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
     <div id="matTabs"></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
       <button type="button" id="matReconf">Conferir de novo</button>
-      <label style="font-size:13px"><input type="checkbox" id="matOk"> Conferi os vértices com a matrícula</label>
+      <label style="font-size:13px"><input type="checkbox" id="matOk"> Conferi os vértices com o documento</label>
       <button type="button" id="matKmz" style="font-weight:700">Baixar KMZ (Google Earth)</button>
       <button type="button" id="matKml">Baixar KML</button>
     </div>
@@ -571,7 +603,7 @@ FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.clas
 // ------------------------------------------------------------------ Matrícula → Google Earth
 let MAT = null;
 const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nBR = v => v === null || v === undefined || v === '' ? '' : String(v).replace('.', ',');
+const nBR = v => { if (v === null || v === undefined || v === '') return ''; let t = String(v); if (typeof v === 'number') { const d = (t.split('.')[1] || '').length; if (d < 2) t = v.toFixed(2); } return t.replace('.', ','); };
 const nUS = t => { t = String(t).trim(); if (!t) return ''; if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.'); return t; };
 function dmsTxt(v, eixo) { if (v === '' || isNaN(v)) return ''; const a = Math.abs(v); let g = Math.floor(a), m = Math.floor((a - g) * 60), s = ((a - g) * 60 - m) * 60;
   if (s >= 59.99995) { s = 0; m++; } if (m >= 60) { m = 0; g++; }
@@ -595,7 +627,7 @@ function matDesenhar() {
     return `<details open style="margin:8px 0"><summary><b>${MAT.areas.length > 1 ? 'Área ' + (i + 1) + ' – ' : ''}${a.vertices.length} vértices</b>
       <span style="color:${cor};font-size:13px"> ${(r.erros || []).length ? '✖ ' + r.erros.join(' ') : (r.avisos || []).length ? '⚠ confira os avisos' : '✔ conferido'}</span></summary>
       <ul class="lista">${(r.conferencias || []).map(t => `<li>${escH(t)}</li>`).join('')}${(r.avisos || []).map(t => `<li style="color:#a15c00">${escH(t)}</li>`).join('')}</ul>
-      <table style="font-size:13px;margin-top:6px"><tr><th>Vértice</th><th>${utm ? 'N (m)' : 'Latitude'}</th><th>${utm ? 'E (m)' : 'Longitude'}</th><th></th></tr>${linhas}</table>
+      <div style="overflow-x:auto"><table class="matTab" style="font-size:13px;margin-top:6px"><tr><th>Vértice</th><th>${utm ? 'N (m)' : 'Latitude'}</th><th>${utm ? 'E (m)' : 'Longitude'}</th><th></th></tr>${linhas}</table></div>
       <a href="#" data-add="${i}" style="font-size:12px">+ incluir vértice que faltou</a></details>`; }).join('');
   $('matTabs').querySelectorAll('input').forEach(inp => inp.onchange = () => { const v = MAT.areas[inp.dataset.a].vertices[inp.dataset.v];
     const k = inp.dataset.k; v[k] = k === 'nome' ? inp.value : (k === 'lat' || k === 'lon') ? lerDms(inp.value, k) : (nUS(inp.value) === '' ? '' : parseFloat(nUS(inp.value)));
@@ -625,7 +657,7 @@ $('matReconf').onclick = async () => { const fd = new FormData(); fd.append('dad
     j.areas.forEach((a, i) => MAT.areas[i].rel = a.rel); matDesenhar(); } catch (e) { alertaMat(e.message); } };
 function alertaMat(t) { $('matInfo').style.color = '#b00020'; $('matInfo').textContent = t; }
 async function matBaixar(fmt) {
-  if (!$('matOk').checked) return alertaMat('Marque "Conferi os vértices com a matrícula" antes de baixar.');
+  if (!$('matOk').checked) return alertaMat('Marque "Conferi os vértices com o documento" antes de baixar.');
   const fd = new FormData(); fd.append('dados', matDados()); fd.append('formato', fmt); fd.append('confirmo', 'sim');
   try { const r = await fetch(API + '/api/matricula/kml', { method: 'POST', body: fd });
     if (!r.ok) { const j = await r.json(); throw new Error(j.detail); }
@@ -634,6 +666,19 @@ async function matBaixar(fmt) {
     $('matInfo').style.color = '#1e7e34'; $('matInfo').textContent = 'Pronto! Abra o arquivo baixado: ele abre direto no Google Earth (computador ou celular).';
   } catch (e) { alertaMat(e.message); } }
 $('matKmz').onclick = () => matBaixar('kmz'); $('matKml').onclick = () => matBaixar('kml');
+
+// ------------------------------------------------------------------ perfil: profissional ou corretor
+function aplicarPerfil(p) {
+  document.body.classList.toggle('corretor', p === 'corretor');
+  $('perfilTela').style.display = p ? 'none' : 'flex';
+  try { if (p) localStorage.setItem('geoprancha_perfil', p); else localStorage.removeItem('geoprancha_perfil'); } catch (e) {}
+}
+document.querySelectorAll('#perfilTela [data-perfil]').forEach(b => b.onclick = () => aplicarPerfil(b.dataset.perfil));
+document.querySelectorAll('[data-troca]').forEach(b => b.onclick = () => aplicarPerfil(null));
+(function () { let p = null; const q = new URLSearchParams(location.search).get('perfil');
+  try { p = localStorage.getItem('geoprancha_perfil'); } catch (e) {}
+  if (q === 'corretor' || q === 'profissional') p = q;
+  aplicarPerfil(p); })();
 
 // status do servidor (o plano grátis "dorme": a primeira chamada pode levar ~1 min)
 async function verificar() {

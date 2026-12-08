@@ -109,6 +109,23 @@ def _vertices(T):
     return uniq
 
 
+def _area_escrita(T):
+    """área declarada do imóvel; ignora a área da matrícula de origem/gleba citada em planta de lote"""
+    rx = re.compile(r'ÁREA\b([^\d]{0,40}?)(' + NUM + r')\s*(M²|M2|METROS QUADRADOS|HA\b|HECTARES)', re.I)
+    cands = []
+    for m in rx.finditer(T):
+        antes = T[max(0, m.start() - 60):m.start()].upper() + m.group(1).upper()
+        if re.search(r'ORIGEM|TOTAL DA MATR|DA GLEBA|REMANESCENTE|CONSTRU|EDIFICA|SOMA|DIFEREN', antes):
+            continue
+        try:
+            a = num(m.group(2)) * (10000 if m.group(3).upper().startswith('H') else 1)
+        except ValueError:
+            continue
+        peso = 2 if re.search(r'PERFAZENDO|TOTALIZANDO|DO LOTE|DO IM[ÓO]VEL|:\s*$', antes) else 1
+        cands.append((peso, -len(cands), a))
+    return max(cands)[2] if cands else None
+
+
 def ler_texto(texto):
     """extrai vértices, datum, fuso/MC e área escrita do texto. Devolve dict (vertices pode vir vazio)."""
     T = re.sub(r'\s+', ' ', texto)
@@ -124,10 +141,7 @@ def ler_texto(texto):
     m = re.search(r'FUSO\s*[:=]?\s*(\d{2})\s*([NS])?', up)
     if m:
         out['fuso'] = int(m.group(1))
-    m = re.search(r'ÁREA (?:TOTAL |SUPERFICIAL )?(?:DE |=|:)?\s*(' + NUM + r')\s*(M²|M2|METROS QUADRADOS|HA|HECTARES)', up)
-    if m:
-        a = num(m.group(1))
-        out['area_escrita_m2'] = a * 10000 if m.group(2).startswith('H') else a
+    out['area_escrita_m2'] = _area_escrita(T)
     # uma descrição por "Inicia-se ..." (memorial de desmembramento ou matrícula com mais de uma área)
     cortes = [m.start() for m in re.finditer(r'inicia[- ]se|come[çc]a[- ]se|tem (?:o )?in[íi]cio|partindo d[oe] v[ée]rtice', T, re.I)]
     trechos = [T[a:b] for a, b in zip(cortes, cortes[1:] + [len(T)])] if len(cortes) > 1 else [T]
@@ -148,8 +162,53 @@ def ler_texto(texto):
     return out
 
 
-PROMPT_IA = """Você recebe a imagem ou o PDF de uma matrícula de imóvel (ou memorial descritivo) georreferenciada.
-Extraia a descrição do perímetro e responda SOMENTE um JSON, sem texto fora dele:
+def ler_tabela(texto_layout):
+    """planta topográfica: linhas da tabela de coordenadas (pdftotext -layout) – "V01 ... 6.993.585,38 739.147,57 ..."
+    (N e E reconhecidos pela grandeza; aceita E antes de N) ou, sem UTM, latitude e longitude em graus/min/seg."""
+    G = r"(-?\d{1,3}\s*[°º]\s*\d{1,2}\s*['′]\s*\d{1,2}(?:[.,]\d+)?\s*(?:\"|″|'')?\s*[NSLEOW]?)"
+    utm, geo = [], []
+    for ln in texto_layout.splitlines():
+        m = re.match(r'\s*([A-Za-z][\w\-./]{0,20}\d[\w\-./]*)\s+(.*)$', ln)
+        if not m:
+            continue
+        nome, resto = m.group(1).strip('.,;:'), m.group(2)
+        nums = []
+        for t in re.findall(r'(?<![\d°\'.,])(\d{1,3}(?:\.\d{3})+,\d+|\d{6,8}[.,]\d+)(?![\d°\'])', resto):
+            try:
+                nums.append(num(t))
+            except ValueError:
+                pass
+        par = None
+        for a, b in zip(nums, nums[1:]):
+            if 1e6 <= a < 1e7 and 1e5 <= b < 1e6:
+                par = (a, b)
+            elif 1e5 <= a < 1e6 and 1e6 <= b < 1e7:
+                par = (b, a)
+            if par:
+                break
+        if par:
+            utm.append({'nome': nome, 'N': par[0], 'E': par[1]})
+            continue
+        gs = re.findall(G, resto)
+        if len(gs) >= 2:
+            try:
+                a, b = _dms(gs[0]), _dms(gs[1])
+            except ValueError:
+                continue
+            la, lo = (a, b) if abs(a) < abs(b) else (b, a)    # no Brasil |lat| < |lon|
+            geo.append({'nome': nome, 'lat': -abs(la) if not re.search(r'N\s*$', gs[0] + gs[1]) else la, 'lon': -abs(lo)})
+    vs = utm if len(utm) >= 3 else geo
+    uniq, vistos = [], set()
+    for v in vs:
+        if v['nome'] not in vistos:
+            vistos.add(v['nome'])
+            uniq.append(v)
+    return uniq
+
+
+PROMPT_IA = """Você recebe a imagem ou o PDF de uma matrícula de imóvel, memorial descritivo ou planta topográfica georreferenciada.
+Extraia o perímetro (na matrícula/memorial: a descrição do perímetro; na planta: a tabela de coordenadas dos vértices, na ordem
+da tabela; se não houver tabela, as coordenadas escritas junto aos vértices) e responda SOMENTE um JSON, sem texto fora dele:
 {"datum": "SIRGAS 2000" | "SAD 69" | "Córrego Alegre" | "WGS 84" | null,
  "fuso": número do fuso UTM ou null, "mc": meridiano central (ex.: -51) ou null,
  "tipo": "utm" | "geografica",
