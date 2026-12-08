@@ -75,6 +75,35 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 <h1>Novo trabalho</h1>
 <p class="sub">Fase de testes. Disponíveis: planialtimétrico em A3, locação de obra (encaixe de projeto) e imóvel rural pelas regras do INCRA (planta, memorial e planilha do SIGEF). As outras finalidades e formatos entram nas próximas etapas.</p>
 
+<div id="matBox" class="card" style="margin-bottom:14px;border:2px solid var(--marca2)">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <div style="font-size:30px;line-height:1">🌎</div>
+    <div style="flex:1;min-width:240px">
+      <b style="font-size:16px">Matrícula → Google Earth (grátis)</b>
+      <div style="font-size:13px;color:#555">Tire uma foto ou mande o PDF da matrícula georreferenciada e receba o KMZ para abrir o perímetro no Google Earth.</div>
+    </div>
+    <label class="btnArq" style="display:inline-block;cursor:pointer;padding:9px 14px;border-radius:8px;background:var(--marca2);color:#fff;font-weight:700;font-size:14px">
+      📷 Foto ou PDF da matrícula<input type="file" id="matArq" accept=".pdf,.png,.jpg,.jpeg,.webp,image/*" style="display:none"></label>
+  </div>
+  <div id="matInfo" style="font-size:13px;margin-top:8px"></div>
+  <div id="matRes" style="display:none;margin-top:10px">
+    <div class="linha" style="align-items:flex-end">
+      <label class="campo">Nome da área no Google Earth<input id="matTit" placeholder="Ex.: Matrícula 12.634"></label>
+      <label class="campo">Datum<select id="matDatum"><option>SIRGAS 2000</option><option>SAD 69</option><option>Córrego Alegre</option><option>WGS 84</option></select></label>
+      <label class="campo" id="matFusoL">Fuso UTM<input id="matFuso" type="number" min="18" max="25" placeholder="22" style="width:80px"></label>
+    </div>
+    <p style="font-size:12px;color:#666;margin:6px 0">Confira cada número com o documento. Se algum foi lido errado, corrija na tabela e clique em <b>Conferir de novo</b>. O sistema não ajusta nenhum número.</p>
+    <div id="matTabs"></div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="matReconf">Conferir de novo</button>
+      <label style="font-size:13px"><input type="checkbox" id="matOk"> Conferi os vértices com a matrícula</label>
+      <button type="button" id="matKmz" style="font-weight:700">Baixar KMZ (Google Earth)</button>
+      <button type="button" id="matKml">Baixar KML</button>
+    </div>
+    <p style="font-size:11px;color:#888;margin:6px 0 0">Visualização apenas: o KMZ mostra o que está escrito na matrícula, não substitui levantamento de campo nem peça técnica.</p>
+  </div>
+</div>
+
 <details id="cadBox" class="card" style="margin-bottom:12px">
   <summary style="cursor:pointer;font-weight:700;font-size:14px">Cadastro do profissional <span id="cadResumo" style="font-weight:400;font-size:12px;color:#777">(sai no carimbo, no memorial e na locação – fica salvo neste navegador)</span></summary>
   <div class="linha" style="margin-top:8px">
@@ -538,6 +567,73 @@ FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.clas
     $('formatos').style.display = modo === 'sigef' ? 'none' : ''; $('resultado').style.display = 'none'; };
   $('finalidades').appendChild(d); });
 ['A4', 'A3', 'A2', 'A1', 'A0'].forEach(f => { const d = document.createElement('div'); d.className = 'opc' + (f === 'A3' ? ' sel' : ' off'); d.style.minWidth = '70px'; d.innerHTML = `<b>${f}</b><span>${f === 'A3' ? 'disponível' : 'em breve'}</span>`; $('formatos').appendChild(d); });
+
+// ------------------------------------------------------------------ Matrícula → Google Earth
+let MAT = null;
+const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nBR = v => v === null || v === undefined || v === '' ? '' : String(v).replace('.', ',');
+const nUS = t => { t = String(t).trim(); if (!t) return ''; if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.'); return t; };
+function dmsTxt(v, eixo) { if (v === '' || isNaN(v)) return ''; const a = Math.abs(v); let g = Math.floor(a), m = Math.floor((a - g) * 60), s = ((a - g) * 60 - m) * 60;
+  if (s >= 59.99995) { s = 0; m++; } if (m >= 60) { m = 0; g++; }
+  return `${g}°${String(m).padStart(2, '0')}'${s.toFixed(4).replace('.', ',').padStart(7, '0')}" ${eixo === 'lat' ? (v < 0 ? 'S' : 'N') : (v < 0 ? 'O' : 'L')}`; }
+function lerDms(t, eixo) {   // 27°08'30,1986" S  |  -27 08 30.1986  |  -27,1417…
+  t = String(t).trim().toUpperCase(); if (!t) return '';
+  const neg = t.startsWith('-') || /[SOW]\s*$/.test(t);
+  const p = t.replace(/[NSLEOW]\s*$/, '').replace(/^[-+]/, '').split(/[°º'′"″\s]+/).filter(x => x).map(x => parseFloat(x.replace(',', '.')));
+  if (!p.length || p.some(isNaN)) return NaN;
+  let v = p[0] + (p[1] || 0) / 60 + (p[2] || 0) / 3600;
+  if (neg) v = -v; else if (!/[NLE]\s*$/.test(t)) v = -v;   // Brasil: sem hemisfério escrito, sul e oeste
+  return v; }
+function matDesenhar() {
+  const utm = MAT.areas.every(a => a.vertices.every(v => v.N !== undefined));
+  $('matFusoL').style.display = utm ? '' : 'none';
+  $('matTabs').innerHTML = MAT.areas.map((a, i) => {
+    const r = a.rel || {}; const cor = (r.erros || []).length ? '#b00020' : (r.avisos || []).length ? '#a15c00' : '#1e7e34';
+    const linhas = a.vertices.map((v, j) => utm
+      ? `<tr><td><input data-a="${i}" data-v="${j}" data-k="nome" value="${escH(v.nome)}" style="width:110px"></td><td><input data-a="${i}" data-v="${j}" data-k="N" value="${nBR(v.N)}" style="width:150px"></td><td><input data-a="${i}" data-v="${j}" data-k="E" value="${nBR(v.E)}" style="width:140px"></td><td><a href="#" data-del="${i},${j}" title="remover">✕</a></td></tr>`
+      : `<tr><td><input data-a="${i}" data-v="${j}" data-k="nome" value="${escH(v.nome)}" style="width:110px"></td><td><input data-a="${i}" data-v="${j}" data-k="lat" value="${escH(dmsTxt(v.lat, 'lat'))}" style="width:170px"></td><td><input data-a="${i}" data-v="${j}" data-k="lon" value="${escH(dmsTxt(v.lon, 'lon'))}" style="width:170px"></td><td><a href="#" data-del="${i},${j}" title="remover">✕</a></td></tr>`).join('');
+    return `<details open style="margin:8px 0"><summary><b>${MAT.areas.length > 1 ? 'Área ' + (i + 1) + ' – ' : ''}${a.vertices.length} vértices</b>
+      <span style="color:${cor};font-size:13px"> ${(r.erros || []).length ? '✖ ' + r.erros.join(' ') : (r.avisos || []).length ? '⚠ confira os avisos' : '✔ conferido'}</span></summary>
+      <ul class="lista">${(r.conferencias || []).map(t => `<li>${escH(t)}</li>`).join('')}${(r.avisos || []).map(t => `<li style="color:#a15c00">${escH(t)}</li>`).join('')}</ul>
+      <table style="font-size:13px;margin-top:6px"><tr><th>Vértice</th><th>${utm ? 'N (m)' : 'Latitude'}</th><th>${utm ? 'E (m)' : 'Longitude'}</th><th></th></tr>${linhas}</table>
+      <a href="#" data-add="${i}" style="font-size:12px">+ incluir vértice que faltou</a></details>`; }).join('');
+  $('matTabs').querySelectorAll('input').forEach(inp => inp.onchange = () => { const v = MAT.areas[inp.dataset.a].vertices[inp.dataset.v];
+    const k = inp.dataset.k; v[k] = k === 'nome' ? inp.value : (k === 'lat' || k === 'lon') ? lerDms(inp.value, k) : (nUS(inp.value) === '' ? '' : parseFloat(nUS(inp.value)));
+    if (v[k] !== '' && typeof v[k] === 'number' && isNaN(v[k])) inp.style.borderColor = '#b00020'; else inp.style.borderColor = ''; $('matOk').checked = false; });
+  $('matTabs').querySelectorAll('[data-del]').forEach(a => a.onclick = e => { e.preventDefault(); const [i, j] = a.dataset.del.split(',').map(Number); MAT.areas[i].vertices.splice(j, 1); matDesenhar(); });
+  $('matTabs').querySelectorAll('[data-add]').forEach(a => a.onclick = e => { e.preventDefault(); const vs = MAT.areas[a.dataset.add].vertices;
+    vs.push(utm ? { nome: '', N: '', E: '' } : { nome: '', lat: '', lon: '' }); matDesenhar(); });
+}
+function matDados() { return JSON.stringify({ titulo: $('matTit').value, datum: $('matDatum').value, fuso: parseInt($('matFuso').value) || null, mc: MAT.mc,
+  areas: MAT.areas.map(a => ({ vertices: a.vertices, area_escrita_m2: a.area_escrita_m2 })) }); }
+$('matArq').onchange = async () => {
+  const f = $('matArq').files[0]; if (!f) return;
+  $('matRes').style.display = 'none'; $('matInfo').style.color = '#555';
+  $('matInfo').textContent = /pdf$/i.test(f.name) ? 'Lendo o PDF…' : 'Lendo a foto (pode levar até 1 minuto)…';
+  const fd = new FormData(); fd.append('arquivo', f);
+  try { const r = await fetch(API + '/api/matricula/ler', { method: 'POST', body: fd }); const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || 'erro');
+    MAT = j; $('matDatum').value = j.datum || 'SIRGAS 2000'; $('matFuso').value = j.fuso || ''; $('matOk').checked = false;
+    if (!$('matTit').value) $('matTit').value = f.name.replace(/\.[^.]+$/, '');
+    $('matInfo').innerHTML = `Lido por: <b>${j.fonte}</b>${j.datum ? '' : ' · <span style="color:#a15c00">datum não encontrado – escolha abaixo</span>'}${j.observacoes ? '<br><span style="color:#a15c00">Observações da leitura: ' + escH(j.observacoes) + '</span>' : ''}`;
+    matDesenhar(); $('matRes').style.display = 'block';
+  } catch (e) { $('matInfo').style.color = '#b00020'; $('matInfo').textContent = 'Não foi possível ler: ' + e.message; }
+  $('matArq').value = '';
+};
+$('matReconf').onclick = async () => { const fd = new FormData(); fd.append('dados', matDados());
+  try { const r = await fetch(API + '/api/matricula/conferir', { method: 'POST', body: fd }); const j = await r.json(); if (!r.ok) throw new Error(j.detail);
+    j.areas.forEach((a, i) => MAT.areas[i].rel = a.rel); matDesenhar(); } catch (e) { alertaMat(e.message); } };
+function alertaMat(t) { $('matInfo').style.color = '#b00020'; $('matInfo').textContent = t; }
+async function matBaixar(fmt) {
+  if (!$('matOk').checked) return alertaMat('Marque "Conferi os vértices com a matrícula" antes de baixar.');
+  const fd = new FormData(); fd.append('dados', matDados()); fd.append('formato', fmt); fd.append('confirmo', 'sim');
+  try { const r = await fetch(API + '/api/matricula/kml', { method: 'POST', body: fd });
+    if (!r.ok) { const j = await r.json(); throw new Error(j.detail); }
+    const b = await r.blob(); const cd = r.headers.get('Content-Disposition') || ''; const m = cd.match(/filename="?([^";]+)"?/);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = m ? m[1] : 'matricula.' + fmt; document.body.appendChild(a); a.click(); a.remove();
+    $('matInfo').style.color = '#1e7e34'; $('matInfo').textContent = 'Pronto! Abra o arquivo baixado: ele abre direto no Google Earth (computador ou celular).';
+  } catch (e) { alertaMat(e.message); } }
+$('matKmz').onclick = () => matBaixar('kmz'); $('matKml').onclick = () => matBaixar('kml');
 
 // status do servidor (o plano grátis "dorme": a primeira chamada pode levar ~1 min)
 async function verificar() {

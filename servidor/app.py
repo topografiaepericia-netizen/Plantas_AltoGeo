@@ -14,6 +14,9 @@ Rotas:
 
   POST /api/rural/gerar               – imóvel rural pelas regras do INCRA: planta + memorial (+ planilha ODS se for certificação)
 
+  POST /api/matricula/ler            – foto ou PDF da matrícula georreferenciada → tabela de vértices para conferir (grátis)
+  POST /api/matricula/kml            – vértices conferidos → KML/KMZ para o Google Earth
+
   POST /api/pagar/{job}               – cria a cobrança Pix (Asaas) e devolve o QR Code
   GET  /api/pagamento/{job}           – situação do pagamento (a tela consulta até cair)
   POST /api/asaas/webhook             – aviso automático de pagamento do Asaas
@@ -49,6 +52,7 @@ from motor.planialt import Prancha               # noqa: E402
 from motor import memorial, conferencia         # noqa: E402
 from motor import locacao, locacao_pdf, kml      # noqa: E402
 from motor import sigef                          # noqa: E402
+from motor import matricula as mat               # noqa: E402
 from motor.rural import PranchaRural             # noqa: E402
 from motor.cadastral import PranchaCadastral, FIN as CAD_FIN   # noqa: E402
 from motor.parcelamento import Parcelamento       # noqa: E402
@@ -1058,6 +1062,117 @@ def _memorial_ok(d):
         return False
     r = json.load(open(p))
     return r.get('ok') is True and not r.get('pendencias')
+
+
+# ------------------------------------------------------------------ matrícula georreferenciada → KML (grátis)
+EXT_MAT = {'.pdf', '.png', '.jpg', '.jpeg', '.webp', '.heic'}
+_IA_USO = defaultdict(list)                               # ip → horários de leituras por IA (limite diário)
+IA_LIMITE_DIA = int(os.environ.get('MATRICULA_IA_LIMITE', '10'))
+
+
+def _resumo_areas(d):
+    out = []
+    for i, a in enumerate(d.get('areas') or [{'vertices': d['vertices'], 'area_escrita_m2': d.get('area_escrita_m2')}]):
+        dd = dict(d, vertices=[dict(v) for v in a['vertices']], area_escrita_m2=a.get('area_escrita_m2'))
+        vs, rel = mat.processar(dd)
+        out.append({'vertices': [{k: v.get(k) for k in ('nome', 'N', 'E', 'lat', 'lon') if v.get(k) is not None} for v in a['vertices']],
+                    'area_escrita_m2': a.get('area_escrita_m2'), 'rel': {k: rel.get(k) for k in ('erros', 'avisos', 'conferencias', 'area_m2', 'perimetro_m')}})
+    return out
+
+
+@app.post('/api/matricula/ler')
+async def matricula_ler(request: Request, arquivo: UploadFile = File(...)):
+    pasta = tempfile.mkdtemp(prefix='mat_')
+    try:
+        cam = await _salvar(arquivo, pasta, 'matricula', EXT_MAT)
+        ext_ = os.path.splitext(cam)[1].lower()
+        d = None
+        if ext_ == '.pdf':
+            txt = subprocess.run(['pdftotext', '-enc', 'UTF-8', cam, '-'], capture_output=True, text=True, timeout=60).stdout
+            d = mat.ler_texto(txt)
+            if len(d['vertices']) < 3:
+                d = None                                  # PDF escaneado (imagem): vai para a leitura por IA
+        if d is None:
+            ip = (request.headers.get('x-forwarded-for') or (request.client.host if request.client else '?')).split(',')[0].strip()
+            agora = time.time()
+            _IA_USO[ip] = [t for t in _IA_USO[ip] if agora - t < 86400]
+            if len(_IA_USO[ip]) >= IA_LIMITE_DIA:
+                raise HTTPException(429, f'Limite de {IA_LIMITE_DIA} leituras de foto/PDF escaneado por dia atingido. Tente amanhã ou envie o PDF com texto.')
+            blocos, avisos = chat.blocos_anexos([(os.path.basename(cam), cam)], leitor.ler)
+            if not blocos:
+                raise HTTPException(422, '; '.join(avisos) or 'Não foi possível ler o arquivo.')
+            try:
+                d = await run_in_threadpool(mat.ler_com_ia, blocos)
+            except RuntimeError as e:
+                raise HTTPException(503, str(e))
+            except Exception as e:                        # noqa: BLE001
+                raise HTTPException(422, f'Não consegui extrair os vértices: {e}')
+            _IA_USO[ip].append(agora)
+            d['areas'] = [{'vertices': d['vertices'], 'area_escrita_m2': d.get('area_escrita_m2')}]
+        if not d['vertices']:
+            raise HTTPException(422, 'Não encontrei coordenadas de vértices no documento. A matrícula precisa ser georreferenciada '
+                                     '(com coordenadas N/E ou latitude/longitude na descrição do perímetro).')
+        return {'fonte': d.get('fonte'), 'datum': d.get('datum'), 'fuso': d.get('fuso'), 'mc': d.get('mc'),
+                'observacoes': d.get('observacoes'), 'areas': await run_in_threadpool(_resumo_areas, d)}
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+
+
+@app.post('/api/matricula/conferir')
+async def matricula_conferir(dados: str = Form(...)):
+    """refaz as conferências depois que o profissional corrige algum número na tabela"""
+    try:
+        d = json.loads(dados)
+        for a in d['areas']:
+            a['vertices'] = [{k: (float(v[k]) if k != 'nome' else str(v[k])[:30]) for k in ('nome', 'N', 'E', 'lat', 'lon')
+                              if v.get(k) not in (None, '')} for v in a['vertices']]
+    except Exception:                                        # noqa: BLE001
+        raise HTTPException(400, 'Dados inválidos (confira se todos os números estão preenchidos).')
+    d['vertices'] = d['areas'][0]['vertices'] if d['areas'] else []
+    return {'areas': await run_in_threadpool(_resumo_areas, d)}
+
+
+@app.post('/api/matricula/kml')
+async def matricula_kml(dados: str = Form(...), formato: str = Form('kmz'), confirmo: str = Form('')):
+    if confirmo != 'sim':
+        raise HTTPException(400, 'Confira a tabela de vértices e marque a confirmação antes de baixar.')
+    try:
+        d = json.loads(dados)
+        areas = d['areas']
+        assert areas and all(len(a['vertices']) >= 3 for a in areas)
+    except Exception:                                        # noqa: BLE001
+        raise HTTPException(400, 'Dados inválidos: cada área precisa de pelo menos 3 vértices.')
+    titulo = (str(d.get('titulo') or '').strip() or 'Matrícula')[:80]
+    pms, pts, descs = [], [], []
+    for i, a in enumerate(areas):
+        vs = []
+        for v in a['vertices']:
+            try:
+                if v.get('N') not in (None, '') and v.get('E') not in (None, ''):
+                    vs.append({'nome': str(v.get('nome') or f'V{len(vs) + 1}')[:30], 'N': float(v['N']), 'E': float(v['E'])})
+                else:
+                    vs.append({'nome': str(v.get('nome') or f'V{len(vs) + 1}')[:30], 'lat': float(v['lat']), 'lon': float(v['lon'])})
+            except (TypeError, ValueError, KeyError):
+                raise HTTPException(400, f'Vértice com coordenada inválida: {v.get("nome")}.')
+        vs, rel = mat.processar({'vertices': vs, 'datum': d.get('datum'), 'fuso': d.get('fuso'), 'mc': d.get('mc'),
+                                 'area_escrita_m2': a.get('area_escrita_m2')})
+        if rel['erros']:
+            raise HTTPException(422, ' '.join(rel['erros']))
+        nome = titulo if len(areas) == 1 else f'{titulo} – área {i + 1}'
+        desc = '<br>'.join(rel['conferencias'])
+        ll = [(v.get('lon84', v['lon']), v.get('lat84', v['lat'])) for v in vs]
+        pms.append(kml._pm(nome, 'perimetro', kml._anel(ll), desc))
+        pts += [kml._pm(v['nome'], 'vertice', kml._ponto(*c)) for v, c in zip(vs, ll)]
+        descs.append(desc)
+    texto = kml._doc(titulo, 'Perímetro lido da matrícula/memorial e conferido pelo profissional – Geoprancha.<br>'
+                     'Visualização apenas; não substitui levantamento nem peça técnica.<br>' + '<br>'.join(descs),
+                     [kml._pasta('Perímetro', pms, aberta=True), kml._pasta('Vértices', pts)])
+    pasta = tempfile.mkdtemp(prefix='matk_')
+    base = os.path.join(pasta, re.sub(r'[^\w\-]+', '_', titulo)[:40] or 'matricula')
+    kml.salvar(base, texto)
+    fmt = 'kml' if formato == 'kml' else 'kmz'
+    return FileResponse(f'{base}.{fmt}', filename=os.path.basename(base) + '.' + fmt,
+                        media_type='application/vnd.google-earth.kmz' if fmt == 'kmz' else 'application/vnd.google-earth.kml+xml')
 
 
 # ------------------------------------------------------------------ pagamento Pix (Asaas)
