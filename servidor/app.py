@@ -17,6 +17,10 @@ Rotas:
   POST /api/matricula/ler            – foto ou PDF da matrícula georreferenciada → tabela de vértices para conferir (grátis)
   POST /api/matricula/kml            – vértices conferidos → KML/KMZ para o Google Earth
 
+  POST /api/avaliacao/calcular        – avaliação de imóvel: cálculo, graus e avisos (sem gerar documento)
+  POST /api/avaliacao/gerar           – laudo NBR 14653 / PTAM / laudo pericial (PDF + Word)
+  POST /api/avaliacao/sugerir         – anúncios da internet para o profissional conferir e aprovar
+
   POST /api/pagar/{job}               – cria a cobrança Pix (Asaas) e devolve o QR Code
   GET  /api/pagamento/{job}           – situação do pagamento (a tela consulta até cair)
   POST /api/asaas/webhook             – aviso automático de pagamento do Asaas
@@ -53,6 +57,7 @@ from motor import memorial, conferencia         # noqa: E402
 from motor import locacao, locacao_pdf, kml      # noqa: E402
 from motor import sigef                          # noqa: E402
 from motor import matricula as mat               # noqa: E402
+from motor import avaliacao as aval, laudo_avaliacao, avaliacao_web   # noqa: E402
 from motor.rural import PranchaRural             # noqa: E402
 from motor.cadastral import PranchaCadastral, FIN as CAD_FIN   # noqa: E402
 from motor.parcelamento import Parcelamento       # noqa: E402
@@ -120,7 +125,9 @@ ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'sai
         'saida/prancha.kml': KML_MIME, 'saida/prancha.kmz': KMZ_MIME, 'saida/locacao.kml': KML_MIME, 'saida/locacao.kmz': KMZ_MIME,
         'saida/sigef.ods': 'application/vnd.oasis.opendocument.spreadsheet', 'saida/sigef_aceite.json': 'application/json',
         'saida/sigef_relatorio.json': 'application/json', 'saida/pecas.json': 'application/json',
-        'saida/pranchas.pdf': 'application/pdf', 'saida/pacote.zip': 'application/zip', 'logo_rt.png': 'image/png'}
+        'saida/pranchas.pdf': 'application/pdf', 'saida/pacote.zip': 'application/zip', 'logo_rt.png': 'image/png',
+        'saida/laudo_avaliacao.pdf': 'application/pdf',
+        'saida/laudo_avaliacao.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
 
 
 def _extras(d):
@@ -192,13 +199,16 @@ def _previa(pdf: str, destino: str):
     fonte = None
     for p in ('/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'):
         if os.path.exists(p):
-            fonte = ImageFont.truetype(p, int(H * 0.055))
+            fonte = ImageFont.truetype(p, int(min(W, H) * 0.055))
             break
     camada = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(camada)
-    for k, y in enumerate(range(int(H * 0.08), H, int(H * 0.28))):
-        for x in range(-W // 3 + (k % 2) * W // 4, W, int(W * 0.62)):
-            d.text((x, y), 'PRÉVIA – SEM VALOR TÉCNICO', font=fonte, fill=(200, 0, 0, 52))
+    txt = 'PRÉVIA – SEM VALOR TÉCNICO'
+    tw = int(d.textlength(txt, font=fonte)) if fonte else W // 2
+    passo_y = int(min(W, H) * 0.28)
+    for k, y in enumerate(range(int(H * 0.06), H, passo_y)):
+        for x in range(-tw // 2 + (k % 2) * tw // 2, W, tw + int(min(W, H) * 0.12)):
+            d.text((x, y), txt, font=fonte, fill=(200, 0, 0, 52))
     camada = camada.rotate(18, resample=Image.BICUBIC)
     Image.alpha_composite(im, camada).convert('RGB').save(destino, quality=82)
     os.remove(base + '.png')
@@ -588,12 +598,17 @@ def download(job: str, tipo: str, request: Request):
                 'loc_kml': ('locacao.kml', 'Locacao_de_Obra.kml', KML_MIME), 'loc_kmz': ('locacao.kmz', 'Locacao_de_Obra.kmz', KMZ_MIME)})
     ARQ['sigef_ods'] = ('sigef.ods', 'Planilha_SIGEF.ods', 'application/vnd.oasis.opendocument.spreadsheet')
     ARQ['pacote'] = ('pacote.zip', 'Geoprancha_pecas.zip', 'application/zip')
+    ARQ['laudo_pdf'] = ('laudo_avaliacao.pdf', 'Laudo_Avaliacao.pdf', 'application/pdf')
+    ARQ['laudo_docx'] = ('laudo_avaliacao.docx', 'Laudo_Avaliacao.docx',
+                         'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
     if os.path.exists(os.path.join(d, 'saida', 'pecas.json')) and json.load(open(os.path.join(d, 'saida', 'pecas.json'))).get('lotes'):
         ARQ['pdf'] = ('pranchas.pdf', 'Pranchas_Desmembramento.pdf', 'application/pdf')
         ARQ['memorial_docx'] = ('memorial.docx', 'Memoriais_Word.zip', 'application/zip')
     if tipo not in ARQ:
         raise HTTPException(404, 'Tipo inválido.')
     if tipo == 'sigef_ods' and _tipo_job(d) not in ('sigef', 'rural'):
+        raise HTTPException(404, 'Arquivo não pertence a este trabalho.')
+    if (_tipo_job(d) == 'avaliacao') != tipo.startswith('laudo_'):
         raise HTTPException(404, 'Arquivo não pertence a este trabalho.')
     if _tipo_job(d) == 'sigef' and tipo != 'sigef_ods':
         raise HTTPException(404, 'Arquivo não pertence a este trabalho.')
@@ -1180,6 +1195,97 @@ async def matricula_kml(dados: str = Form(...), formato: str = Form('kmz'), conf
     fmt = 'kml' if formato == 'kml' else 'kmz'
     return FileResponse(f'{base}.{fmt}', filename=os.path.basename(base) + '.' + fmt,
                         media_type='application/vnd.google-earth.kmz' if fmt == 'kmz' else 'application/vnd.google-earth.kml+xml')
+
+
+# ------------------------------------------------------------------ avaliação de imóveis (laudo NBR 14653, PTAM, laudo pericial)
+_WEB_USO = defaultdict(list)
+WEB_LIMITE_DIA = int(os.environ.get('AVALIACAO_WEB_LIMITE', '5'))
+
+
+def _cfg_aval(config):
+    try:
+        cfg = json.loads(config)
+        assert isinstance(cfg, dict)
+    except Exception:                                        # noqa: BLE001
+        raise HTTPException(400, 'Configuração inválida.')
+    if cfg.get('publico') not in ('engenheiro', 'corretor', 'perito'):
+        raise HTTPException(400, 'Escolha o tipo de documento (laudo, PTAM ou laudo pericial).')
+    return cfg
+
+
+def _resumo_aval(r):
+    if not r:
+        return None
+    ch = ('metodo', 'valor_central', 'valor_final', 'campo_min', 'campo_max', 'grau_fundamentacao', 'grau_precisao', 'amplitude',
+          'pontos', 'itens', 'ativos', 'excluidos', 'r2', 'r2a', 'F', 'p_F', 'transf_y', 'transf_x', 'outliers', 'n', 'k',
+          'media', 'ic_inf_total', 'ic_sup_total', 'unit_central')
+    return {k: r.get(k) for k in ch if k in r}
+
+
+@app.post('/api/avaliacao/calcular')
+async def avaliacao_calcular(config: str = Form(...)):
+    cfg = _cfg_aval(config)
+    r, rel = await run_in_threadpool(aval.calcular, cfg)
+    return {'ok': not rel['erros'], 'resultado': _resumo_aval(r), **rel}
+
+
+@app.post('/api/avaliacao/gerar')
+async def avaliacao_gerar(config: str = Form(...)):
+    cfg = _cfg_aval(config)
+    if not _rt_ok(cfg):
+        raise HTTPException(400, RT_MSG)
+    _limpar_antigos()
+    job = uuid.uuid4().hex
+    pasta = os.path.join(JOBS, job)
+    os.makedirs(os.path.join(pasta, 'saida'))
+    open(os.path.join(pasta, 'tipo.txt'), 'w').write('avaliacao')
+    _logo_rt(cfg, pasta)
+    rtc = cfg.get('responsavel') or {}
+    if rtc.get('logo_arquivo'):
+        cfg['_logo_rt'] = os.path.join(pasta, rtc['logo_arquivo'])
+
+    def _fazer():
+        r, rel = aval.calcular(cfg)
+        if r is None:
+            return None, rel
+        json.dump({k: v for k, v in cfg.items() if k != '_logo_rt'}, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
+        pdf, docx, pend = laudo_avaliacao.gerar(cfg, r, rel, os.path.join(pasta, 'saida'))
+        if pend:
+            rel['pendencias'].append('Há campos [A PREENCHER] no documento (em vermelho na prévia).')
+        _previa(pdf, os.path.join(pasta, 'previa.jpg'))
+        json.dump(rel, open(os.path.join(pasta, 'saida', 'prancha_conferencias.json'), 'w'), ensure_ascii=False, indent=1)
+        return r, rel
+    try:
+        r, rel = await run_in_threadpool(_fazer)
+    except Exception as e:                                   # noqa: BLE001
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise HTTPException(500, f'Falha ao gerar o documento: {e}')
+    if r is None:
+        shutil.rmtree(pasta, ignore_errors=True)
+        return {'ok': False, 'bloqueada': True, 'job': None, **rel}
+    threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
+    return {'job': job, 'ok': not rel['erros'], 'bloqueada': bool(rel['erros']), 'previa': f'/api/previa/{job}.jpg',
+            'resultado': _resumo_aval(r), **rel}
+
+
+@app.post('/api/avaliacao/sugerir')
+async def avaliacao_sugerir(request: Request, descricao: str = Form(...)):
+    descricao = descricao.strip()[:600]
+    if len(descricao) < 15:
+        raise HTTPException(400, 'Descreva o imóvel: tipo, município, bairro e área.')
+    ip = (request.headers.get('x-forwarded-for') or (request.client.host if request.client else '?')).split(',')[0].strip()
+    agora = time.time()
+    _WEB_USO[ip] = [t for t in _WEB_USO[ip] if agora - t < 86400]
+    if len(_WEB_USO[ip]) >= WEB_LIMITE_DIA:
+        raise HTTPException(429, f'Limite de {WEB_LIMITE_DIA} pesquisas na internet por dia atingido.')
+    try:
+        d = await run_in_threadpool(avaliacao_web.sugerir, descricao)
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+    except Exception as e:                                   # noqa: BLE001
+        raise HTTPException(502, f'Falha na pesquisa: {e}')
+    _WEB_USO[ip].append(agora)
+    return d
 
 
 # ------------------------------------------------------------------ pagamento Pix (Asaas)

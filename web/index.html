@@ -69,8 +69,9 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 #perfilTela button.perf:hover{border-color:var(--marca2);background:#f0faf5}
 #perfilTela button.perf b{display:block;font-size:18px;margin:8px 0 4px}#perfilTela button.perf span{font-size:13px;color:#555}
 #perfilTela .ic{font-size:40px}
-body.corretor main>*:not(#matBox):not(#corretorTopo){display:none!important}
-body.corretor #matDesc,body.corretor #matIc{display:none}
+body.corretor main>*:not(#matBox):not(#corretorTopo):not(#fluxoAval):not(#resultado){display:none!important}
+body.corretor #fluxoAval{display:block!important}
+body.corretor .a_naoCor,body.corretor #a_pubL{display:none}
 @media(max-width:640px){header .trocaPerfil{font-size:11px;margin-right:4px!important}#status{font-size:11px}}
 .trocaPerfil{white-space:nowrap}
 @media(max-width:640px){.matTab input{width:105px!important}.matTab td{padding:3px 2px}}
@@ -100,8 +101,8 @@ body.corretor #matDesc,body.corretor #matIc{display:none}
 </header>
 <main>
 <div id="corretorTopo">
-  <h1 style="margin-bottom:4px">Veja o imóvel no Google Earth</h1>
-  <p class="sub">Mande a foto ou o PDF da matrícula georreferenciada ou da planta topográfica. O sistema lê as coordenadas dos vértices, você confere e baixa o arquivo que abre direto no Google Earth.
+  <h1 style="margin-bottom:4px">Área do corretor</h1>
+  <p class="sub">Veja o perímetro do imóvel no Google Earth a partir da matrícula ou da planta, e faça o PTAM (Parecer Técnico de Avaliação Mercadológica) com cálculo e documento prontos.
   <button type="button" class="trocaPerfil" data-troca>Sou profissional da topografia</button></p>
 </div>
 <h1>Novo trabalho</h1>
@@ -458,6 +459,120 @@ body.corretor #matDesc,body.corretor #matIc{display:none}
 </div>
 </div>
 
+<div id="fluxoAval" style="display:none">
+<h2>2. Avaliação de imóvel</h2>
+<div class="card" style="margin-bottom:10px;font-size:13px;color:#444" id="a_intro">Laudo de avaliação (ABNT NBR 14653-1:2019, 14653-2:2011 urbano, 14653-3:2019 rural), PTAM do corretor (Res. COFECI 1.066/2007) ou laudo pericial de avaliação (CPC, art. 473). O sistema calcula, enquadra os graus e gera o documento em PDF e Word. Nenhum dado é inventado: o que faltar sai como [A PREENCHER].</div>
+<div class="card">
+  <div class="linha">
+    <label class="campo" id="a_pubL">Documento<select id="a_pub"><option value="engenheiro">Laudo de avaliação – NBR 14653 (engenheiro/arquiteto)</option><option value="perito">Laudo pericial de avaliação (perito judicial)</option><option value="corretor">PTAM – Parecer Técnico de Avaliação Mercadológica (corretor)</option></select></label>
+    <label class="campo">Imóvel<select id="a_tipo"><option value="urbano">Urbano (NBR 14653-2)</option><option value="rural">Rural (NBR 14653-3)</option></select></label>
+    <label class="campo">Método<select id="a_met"><option value="fatores">Comparativo – tratamento por fatores</option><option value="regressao">Comparativo – regressão linear (inferência estatística)</option><option value="evolutivo">Evolutivo (terreno + benfeitorias)</option><option value="renda">Capitalização da renda</option></select></label>
+  </div>
+</div>
+<div class="card"><b style="font-size:14px">Imóvel avaliando</b>
+  <div class="linha">
+    <label class="campo">Endereço / localização<input id="a_end"></label><label class="campo">Município/UF<input id="a_mun"></label>
+    <label class="campo">Proprietário<input id="a_prop"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Matrícula / RI<input id="a_mat"></label><label class="campo" id="a_inscL">Inscrição imobiliária<input id="a_insc"></label>
+    <label class="campo">Área do terreno (m²)<input id="a_at" inputmode="decimal"></label><label class="campo">Área construída (m²)<input id="a_ac" inputmode="decimal"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Área considerada no cálculo (m²) *<input id="a_area" inputmode="decimal" placeholder="a mesma unidade das amostras"></label>
+    <label class="campo">Coordenadas (opcional)<input id="a_coord"></label><label class="campo">Data da vistoria<input id="a_vist" placeholder="dd/mm/aaaa"></label>
+  </div>
+  <label class="campo">Descrição (terreno, benfeitorias, padrão, conservação, infraestrutura)<textarea id="a_desc" rows="3"></textarea></label>
+</div>
+<div class="card"><b style="font-size:14px">Solicitante e finalidade</b>
+  <div class="linha">
+    <label class="campo">Solicitante<input id="a_sol"></label><label class="campo">CPF/CNPJ<input id="a_soldoc"></label>
+    <label class="campo">Finalidade<input id="a_fin" placeholder="Ex.: garantia, partilha, compra e venda, ação judicial"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Objetivo<input id="a_obj" value="Determinar o valor de mercado para compra e venda"></label>
+    <label class="campo">Data de referência *<input id="a_dref" placeholder="dd/mm/aaaa"></label><label class="campo">Local do documento<input id="a_local" placeholder="Cidade/UF"></label>
+    <label class="campo">Data do documento<input id="a_ddoc" placeholder="dd de mês de aaaa"></label>
+  </div>
+</div>
+<div class="card a_comp"><b style="font-size:14px">Dados de mercado</b>
+  <p style="font-size:12px;color:#666;margin:4px 0">Cada amostra com fonte (anunciante, telefone ou link) e data. Atributos (localização, padrão, topografia, capacidade de uso…) entram como colunas: em fatores, como índices (F = índice do avaliando ÷ índice da amostra); em regressão, como variáveis.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0">
+    <button type="button" id="a_add">+ amostra</button><button type="button" id="a_addAttr">+ atributo (coluna)</button>
+    <button type="button" id="a_colar">Colar planilha</button>
+  </div>
+  <div style="overflow-x:auto"><table id="a_tab" class="matTab" style="font-size:12px"></table></div>
+  <details style="margin-top:8px"><summary><b>🔎 Sugerir anúncios da internet</b> <span style="font-size:12px;color:#777">(você confere e aprova cada um)</span></summary>
+    <div class="linha"><label class="campo">Descreva o imóvel para a busca<input id="a_busca" placeholder="Ex.: terreno de 450 m² no bairro Meia Praia, Itapema/SC"></label><button type="button" id="a_buscar" style="align-self:flex-end">Pesquisar</button></div>
+    <div id="a_sug" style="font-size:12px"></div>
+  </details>
+</div>
+<div class="card a_fat"><b style="font-size:14px">Tratamento por fatores</b>
+  <div class="linha">
+    <label class="campo">Fator de oferta padrão (ofertas)<input id="a_fo" inputmode="decimal" placeholder="ex.: 0,90"></label>
+    <label class="campo">Expoente do fator área (vazio = sem fator área)<input id="a_exp" inputmode="decimal" placeholder="ex.: 0,25"></label>
+  </div>
+  <div style="font-size:13px">Índices usados como fatores: <span id="a_idx"></span></div>
+</div>
+<div class="card a_reg"><b style="font-size:14px">Regressão linear</b>
+  <div class="linha"><label class="campo">Variável dependente<select id="a_dep"><option value="unitario">Valor unitário (R$/m²)</option><option value="total">Valor total (R$)</option></select></label>
+    <label class="campo">Fator de oferta padrão (ofertas)<input id="a_fo2" inputmode="decimal" placeholder="ex.: 0,90"></label></div>
+  <div style="font-size:13px">Variáveis independentes: <span id="a_vars"></span></div>
+  <p style="font-size:12px;color:#666;margin:4px 0">O sistema testa as transformações (x, ln x, 1/x, x²) e escolhe o maior R² ajustado com todos os regressores significativos.</p>
+</div>
+<div class="card a_evo"><b style="font-size:14px">Método evolutivo</b>
+  <div class="linha">
+    <label class="campo">Valor do terreno (R$)<input id="e_vt" inputmode="decimal"></label><label class="campo">Área equivalente de construção (m²)<input id="e_aeq" inputmode="decimal"></label>
+    <label class="campo">Custo unitário (R$/m²)<input id="e_cub" inputmode="decimal"></label><label class="campo">Fonte do custo<input id="e_fonte" placeholder="Ex.: CUB/SC R8-N, mês/ano – Sinduscon"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">BDI (%)<input id="e_bdi" inputmode="decimal"></label><label class="campo">Idade aparente (anos)<input id="e_id" inputmode="decimal"></label>
+    <label class="campo">Vida útil (anos)<input id="e_vu" inputmode="decimal"></label><label class="campo">Valor residual (%)<input id="e_res" inputmode="decimal"></label>
+    <label class="campo">Estado de conservação<select id="e_est"><option value="a">a – Novo</option><option value="b">b – Entre novo e regular</option><option value="c" selected>c – Regular</option><option value="d">d – Entre regular e reparos simples</option><option value="e">e – Reparos simples</option><option value="f">f – Entre reparos simples e importantes</option><option value="g">g – Reparos importantes</option><option value="h">h – Entre reparos importantes e sem valor</option><option value="i">i – Sem valor</option></select></label>
+    <label class="campo">Fator de comercialização<input id="e_fc" inputmode="decimal"></label>
+  </div>
+</div>
+<div class="card a_ren"><b style="font-size:14px">Capitalização da renda</b>
+  <div class="linha">
+    <label class="campo">Renda mensal (R$)<input id="r_rm" inputmode="decimal"></label><label class="campo">Vacância (%)<input id="r_vac" inputmode="decimal"></label>
+    <label class="campo">Despesas (%)<input id="r_desp" inputmode="decimal"></label><label class="campo">Taxa de capitalização (% a.a.)<input id="r_tx" inputmode="decimal"></label>
+    <label class="campo">Fonte da taxa<input id="r_fonte"></label>
+  </div>
+</div>
+<div class="card a_tec"><b style="font-size:14px">Avaliador e especificação</b>
+  <div class="linha">
+    <label class="campo">Nome do avaliador *<input id="a_rtn"></label><label class="campo">Título *<input id="a_rtt" placeholder="Eng. Civil / Arquiteto / Corretor de Imóveis"></label>
+    <label class="campo">Registro *<input id="a_rtr" placeholder="CREA, CAU ou CRECI"></label>
+  </div>
+  <div class="linha">
+    <label class="campo">Caracterização do avaliando (item 1)<select id="a_g1"><option value="3">Completa quanto a todas as variáveis/fatores analisados (III)</option><option value="2" selected>Completa quanto aos utilizados no tratamento (II)</option><option value="1">Adoção de situação paradigma (I)</option></select></label>
+    <label class="campo" id="a_gdL">Enquadramento global declarado (rural/evolutivo/renda)<select id="a_gd"><option value="">a preencher</option><option value="3">III</option><option value="2">II</option><option value="1">I</option></select></label>
+    <label class="campo a_naoCor">ART/RRT nº<input id="a_art"></label>
+  </div>
+  <label class="campo a_naoCor">Diagnóstico de mercado (liquidez, ofertas, absorção)<textarea id="a_diag" rows="2"></textarea></label>
+  <label class="campo a_naoCor">Pressupostos e ressalvas (um por linha; vazio = padrão)<textarea id="a_ress" rows="2"></textarea></label>
+  <div class="linha">
+    <label class="campo">Valor adotado (opcional, dentro do campo de arbítrio ±15 %)<input id="a_adot" inputmode="decimal"></label>
+    <label class="campo">Justificativa do valor adotado<input id="a_just"></label>
+    <label style="font-size:13px;align-self:flex-end"><input type="checkbox" id="a_arr"> Arredondar o valor final (até 1 %)</label>
+  </div>
+  <div class="a_cor"><label class="campo">CNAI (opcional)<input id="a_cnai"></label><label class="campo">Breve currículo do avaliador (art. 5º, VI)<textarea id="a_cv" rows="2"></textarea></label></div>
+</div>
+<div class="card a_per"><b style="font-size:14px">Perícia judicial</b>
+  <div class="linha">
+    <label class="campo">Processo nº<input id="p_proc"></label><label class="campo">Juízo / Vara<input id="p_juizo"></label><label class="campo">Comarca<input id="p_com"></label>
+  </div>
+  <div class="linha"><label class="campo">Partes<input id="p_partes"></label><label class="campo">Objeto da perícia<input id="p_obj"></label></div>
+  <label class="campo">Quesitos e respostas (um por linha: parte | quesito | resposta)<textarea id="p_q" rows="4" placeholder="Autor | Qual o valor de mercado do imóvel? | Conforme item Resultado, R$ ..."></textarea></label>
+</div>
+<div class="card">
+  <button type="button" id="a_calc">Calcular e conferir</button> <button type="button" class="prim" id="a_gerar">Gerar documento</button>
+  <span id="a_info" style="font-size:12px;color:#555"></span>
+  <div id="a_res" style="font-size:13px;margin-top:8px"></div>
+  <div class="err" id="a_err"></div>
+</div>
+</div>
+
 <div id="resultado" style="display:none">
 <h2>Resultado</h2>
   <div id="pagoBox" style="display:none;position:sticky;top:0;z-index:5;margin:0 0 12px;box-shadow:0 2px 8px rgba(0,0,0,.15);padding:14px;border-radius:8px;background:#e6f4ea;border:2px solid #1e7e34;text-align:center">
@@ -474,6 +589,10 @@ body.corretor #matDesc,body.corretor #matIc{display:none}
     <div style="margin-top:8px"><button id="btnZip2">Baixar pacote completo (ZIP)</button></div>
     <div id="sigefBtns2" style="display:none;margin-top:8px">
       <button id="btnSigef2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Baixar planilha SIGEF (ODS)</button>
+    </div>
+    <div id="avalBtns2" style="display:none;margin-top:8px">
+      <button id="btnLaudoPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Documento PDF</button>
+      <button id="btnLaudoDoc2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px">Documento Word</button>
     </div>
     <div id="locBtns2" style="display:none;margin-top:8px">
       <button id="btnLocPdf2" style="font-size:15px;padding:10px 18px;background:#1e7e34;color:#fff;border:none;border-radius:6px;cursor:pointer">Locação PDF</button>
@@ -571,6 +690,7 @@ const FIN = [['Planialtimétrico', 'Curvas, cotas e via', true], ['Planimétrico
   ['Unificação', 'Matrículas → imóvel único', true], ['Retificação de área', 'Título × levantado, anuências', true], ['Usucapião', 'Requerente e confinantes', true], ['Imóvel rural (INCRA)', 'Planta, memorial e SIGEF', true],
   ['Mapa de declividade', 'Classes legais ou EMBRAPA', true], ['Volumetria', 'Corte e aterro', true]];
 FIN.splice(1, 0, ['Locação de obra', 'Encaixe de projeto', true]);
+FIN.push(['Avaliação de imóvel', 'Laudo NBR 14653, PTAM, pericial', true]);
 let modo = 'planta', finPlanta = 'planialtimetrico';
 const FIN_PLANTA = { 'Planialtimétrico': 'planialtimetrico', 'Planimétrico cadastral': 'planimetrico', 'Usucapião': 'usucapiao', 'Retificação de área': 'retificacao',
   'Desmembramento': 'desmembramento', 'Unificação': 'unificacao', 'Mapa de declividade': 'declividade', 'Volumetria': 'volumetria' };
@@ -593,10 +713,10 @@ function ajustarFinPlanta() {
 }
 FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.className = 'opc' + (i === 0 ? ' sel' : on ? '' : ' off'); d.innerHTML = `<b>${t}</b><span>${s}</span>`;
   if (on) d.onclick = () => { [...$('finalidades').children].forEach(x => x.classList.remove('sel')); d.classList.add('sel');
-    modo = t === 'Locação de obra' ? 'locacao' : t === 'Imóvel rural (INCRA)' ? 'sigef' : 'planta';
+    modo = t === 'Locação de obra' ? 'locacao' : t === 'Imóvel rural (INCRA)' ? 'sigef' : t === 'Avaliação de imóvel' ? 'aval' : 'planta';
     if (FIN_PLANTA[t]) { finPlanta = FIN_PLANTA[t]; ajustarFinPlanta(); } $('fluxoPlanta').style.display = modo === 'planta' ? 'block' : 'none';
-    $('fluxoLoc').style.display = modo === 'locacao' ? 'block' : 'none'; $('fluxoSigef').style.display = modo === 'sigef' ? 'block' : 'none';
-    $('formatos').style.display = modo === 'sigef' ? 'none' : ''; $('resultado').style.display = 'none'; };
+    $('fluxoLoc').style.display = modo === 'locacao' ? 'block' : 'none'; $('fluxoSigef').style.display = modo === 'sigef' ? 'block' : 'none'; $('fluxoAval').style.display = modo === 'aval' ? 'block' : 'none';
+    $('formatos').style.display = (modo === 'sigef' || modo === 'aval') ? 'none' : ''; $('resultado').style.display = 'none'; };
   $('finalidades').appendChild(d); });
 ['A4', 'A3', 'A2', 'A1', 'A0'].forEach(f => { const d = document.createElement('div'); d.className = 'opc' + (f === 'A3' ? ' sel' : ' off'); d.style.minWidth = '70px'; d.innerHTML = `<b>${f}</b><span>${f === 'A3' ? 'disponível' : 'em breve'}</span>`; $('formatos').appendChild(d); });
 
@@ -670,6 +790,8 @@ $('matKmz').onclick = () => matBaixar('kmz'); $('matKml').onclick = () => matBai
 // ------------------------------------------------------------------ perfil: profissional ou corretor
 function aplicarPerfil(p) {
   document.body.classList.toggle('corretor', p === 'corretor');
+  if (p === 'corretor') { modo = 'aval'; $('a_pub').value = 'corretor'; if (window.avalPronto) ajustarAval(); }
+  else if (typeof modo !== 'undefined' && modo === 'aval' && $('fluxoAval').style.display !== 'block') modo = 'planta';
   $('perfilTela').style.display = p ? 'none' : 'flex';
   try { if (p) localStorage.setItem('geoprancha_perfil', p); else localStorage.removeItem('geoprancha_perfil'); } catch (e) {}
 }
@@ -854,6 +976,9 @@ function liberar(ok) { ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i 
   $('btnZip2').style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'none' : '';
   $('locBtns2').style.display = (typeof modo !== 'undefined' && modo === 'locacao') ? 'block' : 'none';
   $('locConfBox').style.display = (ok && typeof modo !== 'undefined' && modo === 'locacao') ? 'block' : 'none';
+  const av = typeof modo !== 'undefined' && modo === 'aval';
+  $('avalBtns2').style.display = av ? 'block' : 'none';
+  if (av) { ['btnPdf2', 'btnDxf2', 'btnKml2', 'btnKmz2', 'btnMemPdf2', 'btnMemDoc2', 'btnZip2'].forEach(i => $(i).style.display = 'none'); }
   if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; $('pixBox').style.display = 'none';
     $('resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
     try { document.title = '✔ Pagamento confirmado – Geoprancha'; } catch (e) { } } }
@@ -1094,6 +1219,133 @@ $('s_btnGerar').onclick = async () => {
 $('btnSigef2').onclick = () => baixar('sigef_ods');
 $('btnZip2').onclick = () => baixar('pacote');
 
+// ---------------- avaliação de imóveis (laudo NBR 14653, PTAM, laudo pericial)
+const AVD = { attrs: [], rows: [], aval: {} };
+const numBR = t => { const x = nUS(t); return x === '' ? null : parseFloat(x); };
+function ajustarAval() {
+  const met = $('a_met').value, pub = $('a_pub').value, comp = met === 'fatores' || met === 'regressao';
+  document.querySelectorAll('.a_comp').forEach(x => x.style.display = comp ? '' : 'none');
+  document.querySelectorAll('.a_fat').forEach(x => x.style.display = met === 'fatores' ? '' : 'none');
+  document.querySelectorAll('.a_reg').forEach(x => x.style.display = met === 'regressao' ? '' : 'none');
+  document.querySelectorAll('.a_evo').forEach(x => x.style.display = met === 'evolutivo' ? '' : 'none');
+  document.querySelectorAll('.a_ren').forEach(x => x.style.display = met === 'renda' ? '' : 'none');
+  document.querySelectorAll('.a_per').forEach(x => x.style.display = pub === 'perito' ? '' : 'none');
+  document.querySelectorAll('.a_cor').forEach(x => x.style.display = pub === 'corretor' ? '' : 'none');
+  document.querySelectorAll('.a_naoCor').forEach(x => x.style.display = pub === 'corretor' ? 'none' : '');
+  $('a_inscL').firstChild.textContent = $('a_tipo').value === 'rural' ? 'CCIR / CAR / NIRF' : 'Inscrição imobiliária';
+  if (pub === 'corretor' && !$('a_rtt').value) $('a_rtt').value = 'Corretor de Imóveis';
+  avalTabela();
+}
+['a_met', 'a_pub', 'a_tipo'].forEach(i => $(i).onchange = ajustarAval);
+function avalTabela() {
+  const A = AVD.attrs, cel = (r, k, w, extra = '') => `<input data-r="${r}" data-k="${k}" value="${escH(r === 'av' ? (AVD.aval[k] ?? '') : (AVD.rows[r][k] ?? ''))}" style="width:${w}px" ${extra}>`;
+  let h = '<tr><th>Nº</th><th>Natureza</th><th>Endereço</th><th>Área (m²)</th><th>Valor (R$)</th><th>F. oferta</th><th>Fonte</th><th>Data</th><th title="com foto">Foto</th><th title="vistoriado pelo avaliador">Vist.</th>'
+    + A.map((a, i) => `<th>${escH(a)} <a href="#" data-delattr="${i}" title="remover coluna">✕</a></th>`).join('') + '<th></th></tr>';
+  AVD.rows.forEach((r, i) => {
+    h += `<tr${r.excluir ? ' style="opacity:.45"' : ''}><td>${cel(i, 'id', 38)}</td><td><select data-r="${i}" data-k="natureza"><option${r.natureza === 'oferta' ? ' selected' : ''}>oferta</option><option${r.natureza === 'transacao' ? ' selected' : ''} value="transacao">transação</option></select></td>`
+      + `<td>${cel(i, 'endereco', 140)}</td><td>${cel(i, 'area', 80)}</td><td>${cel(i, 'valor', 105)}</td><td>${cel(i, 'fator_oferta', 50, 'placeholder="padrão"')}</td><td>${cel(i, 'fonte', 150)}</td><td>${cel(i, 'data', 72)}</td>`
+      + `<td><input type="checkbox" data-r="${i}" data-k="foto"${r.foto ? ' checked' : ''}></td><td><input type="checkbox" data-r="${i}" data-k="vistoriado"${r.vistoriado ? ' checked' : ''}></td>`
+      + A.map(a => `<td><input data-r="${i}" data-a="${escH(a)}" value="${escH((r.atributos || {})[a] ?? '')}" style="width:64px"></td>`).join('')
+      + `<td><a href="#" data-del="${i}" title="remover">✕</a> <a href="#" data-exc="${i}" title="excluir do cálculo sem apagar">${r.excluir ? 'incluir' : 'excluir'}</a></td></tr>`;
+  });
+  h += `<tr style="background:#f0faf5"><td colspan="10"><b>Imóvel avaliando</b> (área considerada: ${escH($('a_area').value || '—')} m²)</td>` + A.map(a => `<td><input data-r="av" data-a="${escH(a)}" value="${escH(AVD.aval[a] ?? '')}" style="width:64px"></td>`).join('') + '<td></td></tr>';
+  $('a_tab').innerHTML = h;
+  $('a_tab').querySelectorAll('input,select').forEach(el => el.onchange = () => {
+    const r = el.dataset.r, val = el.type === 'checkbox' ? el.checked : el.value;
+    if (el.dataset.a) { if (r === 'av') AVD.aval[el.dataset.a] = val; else { AVD.rows[r].atributos = AVD.rows[r].atributos || {}; AVD.rows[r].atributos[el.dataset.a] = val; } }
+    else AVD.rows[r][el.dataset.k] = val; });
+  $('a_tab').querySelectorAll('[data-del]').forEach(a => a.onclick = e => { e.preventDefault(); AVD.rows.splice(+a.dataset.del, 1); avalTabela(); });
+  $('a_tab').querySelectorAll('[data-exc]').forEach(a => a.onclick = e => { e.preventDefault(); const r = AVD.rows[+a.dataset.exc]; r.excluir = !r.excluir; avalTabela(); });
+  $('a_tab').querySelectorAll('[data-delattr]').forEach(a => a.onclick = e => { e.preventDefault(); AVD.attrs.splice(+a.dataset.delattr, 1); avalTabela(); });
+  const marcados = id => new Set([...$(id).querySelectorAll('input:checked')].map(x => x.value));
+  const vistos = id => new Set([...$(id).querySelectorAll('input')].map(x => x.value));
+  const mi = marcados('a_idx'), mv = marcados('a_vars'), vi = vistos('a_idx'), vv = vistos('a_vars');
+  $('a_idx').innerHTML = A.length ? A.map(a => `<label style="margin-right:10px"><input type="checkbox" value="${escH(a)}"${mi.has(a) || !vi.has(a) ? ' checked' : ''}> ${escH(a)}</label>`).join('') : '<i>crie colunas de atributo na tabela</i>';
+  $('a_vars').innerHTML = ['area', ...A].map(a => `<label style="margin-right:10px"><input type="checkbox" value="${escH(a)}"${mv.has(a) || !vv.has(a) ? ' checked' : ''}> ${a === 'area' ? 'área' : escH(a)}</label>`).join('');
+}
+$('a_area').oninput = () => avalTabela();
+$('a_add').onclick = () => { AVD.rows.push({ id: String(AVD.rows.length + 1), natureza: 'oferta', atributos: {} }); avalTabela(); };
+$('a_addAttr').onclick = () => { const n = (prompt('Nome do atributo (ex.: localizacao, padrao, topografia, capacidade_uso):') || '').trim().replace(/\s+/g, '_').toLowerCase();
+  if (n && n !== 'area' && !AVD.attrs.includes(n)) { AVD.attrs.push(n); avalTabela(); } };
+$('a_colar').onclick = () => {
+  const t = prompt('Cole as linhas da planilha (com cabeçalho): numero, natureza, endereco, area, valor, fonte, data e colunas de atributos.'); if (!t) return;
+  const L = t.trim().split(/\r?\n/).map(l => l.split(/\t|;/)); const cab = L.shift().map(c => c.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
+  const mapa = { 'n': 'id', 'no': 'id', 'numero': 'id', 'id': 'id', natureza: 'natureza', endereco: 'endereco', area: 'area', valor: 'valor', preco: 'valor', fonte: 'fonte', data: 'data', 'fator_oferta': 'fator_oferta' };
+  cab.forEach(c => { if (!mapa[c] && c && !AVD.attrs.includes(c)) AVD.attrs.push(c.replace(/\s+/g, '_')); });
+  L.forEach(cols => { const r = { natureza: 'oferta', atributos: {} }; cols.forEach((v, i) => { const c = cab[i]; if (!c) return; if (mapa[c]) r[mapa[c]] = v.trim(); else r.atributos[c.replace(/\s+/g, '_')] = v.trim(); });
+    if (!r.id) r.id = String(AVD.rows.length + 1); if (/trans/i.test(r.natureza)) r.natureza = 'transacao'; else r.natureza = 'oferta'; AVD.rows.push(r); });
+  avalTabela(); };
+$('a_buscar').onclick = async () => {
+  const fd = new FormData(); fd.append('descricao', $('a_busca').value); $('a_sug').textContent = 'Pesquisando anúncios (até 2 minutos)…';
+  try { const r = await fetch(API + '/api/avaliacao/sugerir', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r)); const j = await r.json();
+    if (!j.anuncios.length) { $('a_sug').textContent = 'Nenhum anúncio com preço e área encontrado.'; return; }
+    $('a_sug').innerHTML = (j.observacoes ? `<p>${escH(j.observacoes)}</p>` : '') + j.anuncios.map((a, i) => `<div style="border-bottom:1px solid var(--lin);padding:4px 0"><label><input type="checkbox" data-s="${i}"> <b>${escH(a.titulo || 'anúncio')}</b></label> – ${escH(a.endereco)} · ${a.area.toLocaleString('pt-BR')} m² · ${a.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} · ${escH(a.anunciante || '')} <a href="${escH(a.url)}" target="_blank" rel="noopener">abrir anúncio</a><br><span style="color:#777">${escH(a.caracteristicas || '')}</span></div>`).join('')
+      + '<p style="color:#a15c00">Abra cada anúncio e confira preço e área antes de aprovar.</p><button type="button" id="a_aprovar">Incluir os marcados na amostra</button>';
+    $('a_aprovar').onclick = () => { $('a_sug').querySelectorAll('input[data-s]:checked').forEach(c => { const a = j.anuncios[+c.dataset.s];
+      AVD.rows.push({ id: String(AVD.rows.length + 1), natureza: 'oferta', endereco: a.endereco, area: String(a.area).replace('.', ','), valor: String(a.valor).replace('.', ','),
+        fonte: `${a.anunciante || 'anúncio'} – ${a.url}`, data: a.data || new Date().toLocaleDateString('pt-BR'), atributos: {} }); });
+      avalTabela(); $('a_sug').innerHTML = '<span class="ok">Incluídos na tabela. Preencha os atributos de cada um.</span>'; };
+  } catch (e) { $('a_sug').textContent = e.message; } };
+function avalCfg() {
+  const v = id => $(id).value.trim(), met = v('a_met'), pub = v('a_pub');
+  const chk = id => [...$(id).querySelectorAll('input:checked')].map(x => x.value);
+  const fo = met === 'regressao' ? v('a_fo2') : v('a_fo');
+  const cfg = { publico: pub, tipo: v('a_tipo'), metodo: met, data_referencia: v('a_dref'), local: v('a_local'), data_documento: v('a_ddoc'),
+    solicitante: { nome: v('a_sol'), doc: v('a_soldoc') }, finalidade: v('a_fin'), objetivo: v('a_obj'),
+    imovel: { endereco: v('a_end'), municipio: v('a_mun'), proprietario: v('a_prop'), matricula: v('a_mat'), inscricao: v('a_insc'), area_terreno: numBR(v('a_at')), area_construida: numBR(v('a_ac')), coordenadas: v('a_coord'), data_vistoria: v('a_vist'), descricao: v('a_desc') },
+    avaliando: { area: numBR(v('a_area')), atributos: Object.fromEntries(Object.entries(AVD.aval).map(([k, x]) => [k, numBR(x)])) },
+    amostras: AVD.rows.map(r => ({ id: r.id, natureza: r.natureza, endereco: r.endereco, area: numBR(r.area || ''), valor: numBR(r.valor || ''), fator_oferta: r.fator_oferta ? numBR(r.fator_oferta) : null,
+      fonte: r.fonte, data: r.data, foto: !!r.foto, vistoriado: !!r.vistoriado, excluir: !!r.excluir, atributos: Object.fromEntries(Object.entries(r.atributos || {}).filter(([k]) => AVD.attrs.includes(k)).map(([k, x]) => [k, numBR(x)])) })),
+    fator_oferta: fo ? numBR(fo) : null, expoente_area: v('a_exp') ? numBR(v('a_exp')) : null, indices: chk('a_idx'), variaveis: chk('a_vars'), dependente: v('a_dep'),
+    evolutivo: { valor_terreno: numBR(v('e_vt')), area_equivalente: numBR(v('e_aeq')), custo_unitario: numBR(v('e_cub')), fonte_custo: v('e_fonte'), bdi: numBR(v('e_bdi')), idade: numBR(v('e_id')), vida_util: numBR(v('e_vu')), valor_residual: numBR(v('e_res')), estado: v('e_est'), fator_comercializacao: numBR(v('e_fc')) },
+    renda: { renda_mensal: numBR(v('r_rm')), vacancia_pct: numBR(v('r_vac')), despesas_pct: numBR(v('r_desp')), taxa_anual: numBR(v('r_tx')), fonte_taxa: v('r_fonte') },
+    grau_caracterizacao: +v('a_g1'), grau_fundamentacao_declarado: v('a_gd') ? +v('a_gd') : null, art: v('a_art'), diagnostico: v('a_diag'),
+    ressalvas: v('a_ress') ? v('a_ress').split(/\n/).map(x => x.trim()).filter(Boolean) : null,
+    valor_adotado: v('a_adot') ? numBR(v('a_adot')) : null, justificativa_arbitrio: v('a_just'), arredondar: $('a_arr').checked,
+    responsavel: { ...rtExtra(), nome: v('a_rtn'), titulo: v('a_rtt'), registro: v('a_rtr'), cnai: v('a_cnai'), curriculo: v('a_cv') } };
+  if (pub === 'perito') cfg.pericia = { processo: v('p_proc'), juizo: v('p_juizo'), comarca: v('p_com'), partes: v('p_partes'), objeto: v('p_obj'),
+    quesitos: v('p_q').split(/\n/).filter(l => l.trim()).map(l => { const p = l.split('|').map(x => x.trim()); return p.length >= 3 ? { parte: p[0], q: p[1], r: p.slice(2).join(' | ') } : { q: l.trim() }; }) };
+  return cfg;
+}
+const GR = { 0: 'sem enquadramento', 1: 'I', 2: 'II', 3: 'III' };
+function resumoAval(j) {
+  const r = j.resultado; if (!r) return '';
+  const R = x => x.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  return `<b style="font-size:16px">Valor: ${R(r.valor_final)}</b><br>Valor central ${R(r.valor_central)} · campo de arbítrio ${R(r.campo_min)} a ${R(r.campo_max)}`
+    + (r.grau_fundamentacao || r.pontos ? `<br>Fundamentação: ${r.grau_fundamentacao ? 'grau ' + GR[r.grau_fundamentacao] : 'sem enquadramento'}${r.pontos ? ' (' + r.pontos + ' pontos)' : ''}` : '<br>Fundamentação: a declarar pelo responsável')
+    + (r.grau_precisao !== undefined && r.amplitude !== undefined ? ` · Precisão: grau ${GR[r.grau_precisao]} (amplitude ${(r.amplitude * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} %)` : '')
+    + (r.r2 !== undefined ? `<br>R² ${r.r2.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} · n ${r.n} · k ${r.k}` : '');
+}
+const li = a => (a || []).map(x => `<li>${escH(x)}</li>`).join('');
+$('a_calc').onclick = async () => {
+  $('a_err').textContent = ''; $('a_res').innerHTML = 'calculando…';
+  const fd = new FormData(); fd.append('config', JSON.stringify(avalCfg()));
+  try { const r = await fetch(API + '/api/avaliacao/calcular', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r)); const j = await r.json();
+    $('a_res').innerHTML = resumoAval(j) + (j.erros.length ? `<ul class="lista" style="color:#c40000">${li(j.erros)}</ul>` : '') + `<ul class="lista">${li(j.avisos)}${li(j.pendencias)}${li(j.conferencias)}</ul>`;
+  } catch (e) { $('a_res').innerHTML = ''; $('a_err').textContent = e.message; } };
+$('a_gerar').onclick = async () => {
+  $('a_err').textContent = ''; $('a_gerar').disabled = true; $('a_info').textContent = 'gerando o documento…';
+  const fd = new FormData(); fd.append('config', JSON.stringify(avalCfg()));
+  try { const r = await fetch(API + '/api/avaliacao/gerar', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r)); const j = await r.json();
+    if (!j.job) { $('a_res').innerHTML = `<ul class="lista" style="color:#c40000">${li(j.erros)}</ul>`; throw new Error('Corrija os erros acima.'); }
+    mostrarAval(j);
+  } catch (e) { $('a_err').textContent = e.message; }
+  $('a_gerar').disabled = false; $('a_info').textContent = ''; };
+function mostrarAval(j) {
+  job = j.job; $('resultado').style.display = 'block'; $('imgPrevia').style.display = ''; $('downLinha').style.display = 'none';
+  $('imgPrevia').src = API + j.previa + '?t=' + Date.now();
+  $('resumo').innerHTML = (j.bloqueada ? '<b style="color:#c40000">Documento bloqueado</b><br>' : '') + resumoAval(j);
+  lista('lErros', j.erros); lista('lAvisos', j.avisos); lista('lPend', j.pendencias); lista('lConf', j.conferencias);
+  pararPolling(); liberar(false); $('pixBox').style.display = 'none'; $('memBox').style.display = 'none'; $('chatBox').style.display = 'none'; $('locConfBox').style.display = 'none';
+  const faltando = (j.pendencias || []).some(p => p.includes('[A PREENCHER]'));
+  $('pagBox').style.display = j.bloqueada ? 'none' : 'block'; $('btnPagar').disabled = j.bloqueada || faltando;
+  $('btnPagar').title = faltando ? 'Preencha os campos [A PREENCHER]' : '';
+  $('pagTxt').textContent = "A prévia acima tem marca d'água. Depois que o Pix cair, o documento em PDF e Word sem marca d'água é liberado aqui na hora.";
+  $('resultado').scrollIntoView({ behavior: 'smooth' });
+}
+$('btnLaudoPdf2').onclick = () => baixar('laudo_pdf'); $('btnLaudoDoc2').onclick = () => baixar('laudo_docx');
+window.avalPronto = true; ajustarAval();
+
 // ---------------- cadastro do profissional (salvo no navegador): RT, contato e logomarca
 let CAD = {};
 try { CAD = JSON.parse(localStorage.getItem('geoprancha_cadastro') || '{}'); } catch (e) { CAD = {}; }
@@ -1101,7 +1353,7 @@ function rtExtra() { const o = {}; ['empresa', 'endereco', 'telefone', 'email', 
 function aplicarCadastro() {
   const pares = [['cad_nome', 'nome'], ['cad_tit', 'titulo'], ['cad_reg', 'registro'], ['cad_emp', 'empresa'], ['cad_end', 'endereco'], ['cad_tel', 'telefone'], ['cad_mail', 'email']];
   pares.forEach(([id, k]) => { $(id).value = CAD[k] || ''; });
-  const copia = { nome: ['r_nome', 'l_rtn', 's_rtn'], titulo: ['r_tit', 'l_rtt', 's_rtt'], registro: ['r_reg', 'l_rtr', 's_rtr'], empresa: ['r_emp', 'l_rte'] };
+  const copia = { nome: ['r_nome', 'l_rtn', 's_rtn', 'a_rtn'], titulo: ['r_tit', 'l_rtt', 's_rtt', 'a_rtt'], registro: ['r_reg', 'l_rtr', 's_rtr', 'a_rtr'], empresa: ['r_emp', 'l_rte'] };
   Object.entries(copia).forEach(([k, ids]) => ids.forEach(id => { if ($(id) && CAD[k] && !$(id).value) $(id).value = CAD[k]; }));
   $('cad_prev').style.display = CAD.logo ? '' : 'none'; if (CAD.logo) $('cad_prev').src = CAD.logo; $('cad_tira').style.display = CAD.logo ? '' : 'none';
   $('cadResumo').textContent = CAD.nome ? `${CAD.nome}${CAD.registro ? ' – ' + CAD.registro : ''}${CAD.logo ? ' · com logomarca' : ''}` : '(sai no carimbo, no memorial e na locação – fica salvo neste navegador)';
@@ -1125,7 +1377,7 @@ $('cad_salvar').onclick = () => {
   if (!CAD.nome || !CAD.titulo || !CAD.registro) { $('cad_info').textContent = 'Preencha nome, título e registro.'; return; }
   try { localStorage.setItem('geoprancha_cadastro', JSON.stringify(CAD)); $('cad_info').textContent = 'Cadastro salvo neste navegador.'; }
   catch (e) { $('cad_info').textContent = 'Não foi possível salvar no navegador (use os dados nesta sessão).'; }
-  ['r_nome', 'l_rtn', 's_rtn', 'r_tit', 'l_rtt', 's_rtt', 'r_reg', 'l_rtr', 's_rtr'].forEach(id => { if ($(id)) $(id).value = ''; });
+  ['r_nome', 'l_rtn', 's_rtn', 'a_rtn', 'r_tit', 'l_rtt', 's_rtt', 'a_rtt', 'r_reg', 'l_rtr', 's_rtr', 'a_rtr'].forEach(id => { if ($(id)) $(id).value = ''; });
   aplicarCadastro();
 };
 aplicarCadastro();

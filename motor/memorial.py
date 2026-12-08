@@ -282,7 +282,7 @@ def logo_png(altura_px=160):
 
 
 # ================================================================== Word
-def gerar_docx(pr, caminho):
+def gerar_docx(pr, caminho, B=None, titulo_doc='Memorial Descritivo'):
     from docx import Document
     from docx.enum.table import WD_TABLE_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -290,7 +290,7 @@ def gerar_docx(pr, caminho):
     from docx.oxml.ns import qn
     from docx.shared import Cm, Pt, RGBColor
 
-    B = roteiro(pr)
+    B = roteiro(pr) if B is None else B
     rod, com_logo = rodape(pr)
     doc = Document()
     sec = doc.sections[0]
@@ -398,6 +398,10 @@ def gerar_docx(pr, caminho):
             larguras(tb, larg)
         elif t == 'nota':
             run(par(antes=4), b[1], size=8, italic=True)
+        elif t == 'img':
+            p = par(WD_ALIGN_PARAGRAPH.CENTER, 4, 6); p.add_run().add_picture(b[1], width=Cm(min(b[2], 17)))
+        elif t == 'quebra':
+            doc.add_page_break()
         elif t == 'local':
             run(par(WD_ALIGN_PARAGRAPH.RIGHT, 10, 40), b[1])
         elif t == 'assin':
@@ -423,14 +427,14 @@ def gerar_docx(pr, caminho):
             else:
                 e = OxmlElement('w:instrText'); e.set(qn('xml:space'), 'preserve'); e.text = txt
             r._r.append(e)
-    doc.core_properties.title = 'Memorial Descritivo'
+    doc.core_properties.title = titulo_doc
     doc.core_properties.author = 'ALTO GEO – Gerador de Plantas'
     doc.save(caminho)
     return caminho
 
 
 # ================================================================== PDF
-def gerar_pdf(pr, caminho):
+def gerar_pdf(pr, caminho, B=None, titulo_doc='Memorial Descritivo'):
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
     from reportlab.lib.pagesizes import A4
@@ -464,7 +468,7 @@ def gerar_pdf(pr, caminho):
         t = t.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
         return t.replace(AP, f'<font color="#D00000"><b>{AP}</b></font>')
 
-    B = roteiro(pr)
+    B = roteiro(pr) if B is None else B
     rod, com_logo = rodape(pr)
     W = A4[0] - 4 * cm
     els = []
@@ -527,6 +531,15 @@ def gerar_pdf(pr, caminho):
             els.append(tb)
         elif t == 'nota':
             els += [Spacer(1, 3), Paragraph(f'<i>{esc(b[1])}</i>', S(8)), Spacer(1, 4)]
+        elif t == 'img':
+            from PIL import Image as _PI
+            with _PI.open(b[1]) as _im:
+                _asp = _im.size[0] / _im.size[1]
+            _w = min(b[2] * cm, W)
+            els += [Spacer(1, 4), Image(b[1], width=_w, height=_w / _asp), Spacer(1, 6)]
+        elif t == 'quebra':
+            from reportlab.platypus import PageBreak
+            els.append(PageBreak())
         elif t == 'local':
             els += [Spacer(1, 8), Paragraph(esc(b[1]), S(9.5, TA_RIGHT)), Spacer(1, 2.0 * cm)]
         elif t == 'assin':
@@ -543,8 +556,10 @@ def gerar_pdf(pr, caminho):
         cv.drawRightString(A4[0] - 2 * cm, y - 0.6 * cm, f'Página {dc.page}')
         cv.restoreState()
 
+    while els and isinstance(els[-1], Spacer):            # espaço final não pode criar página em branco
+        els.pop()
     doc = SimpleDocTemplate(caminho, pagesize=A4, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=1.8 * cm, bottomMargin=2.4 * cm,
-                            title='Memorial Descritivo', author='ALTO GEO – Gerador de Plantas')
+                            title=titulo_doc, author='Geoprancha')
     doc.build(els, onFirstPage=pagina, onLaterPages=pagina)
     return caminho
 
