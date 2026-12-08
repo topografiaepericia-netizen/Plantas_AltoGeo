@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Geoprancha – plantas e memoriais topográficos</title>
 <meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="icon" href="assets/geoprancha_icone.svg">
 <meta name="theme-color" content="#0B4D3B">
 <style>
@@ -71,13 +72,32 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 #perfilTela .ic{font-size:40px}
 body.corretor main>*:not(#matBox):not(#corretorTopo):not(#fluxoAval):not(#resultado){display:none!important}
 body.corretor #fluxoAval{display:block!important}
-body.corretor .a_naoCor,body.corretor #a_pubL{display:none}
+body.corretor .a_naoCor{display:none}
 @media(max-width:640px){header .trocaPerfil{font-size:11px;margin-right:4px!important}#status{font-size:11px}}
 .trocaPerfil{white-space:nowrap}
 @media(max-width:640px){.matTab input{width:105px!important}.matTab td{padding:3px 2px}}
 #corretorTopo{display:none}body.corretor #corretorTopo{display:block}
 .trocaPerfil{font-size:12px;color:#555;cursor:pointer;text-decoration:underline;background:none;border:0;padding:0;font:inherit}
 @media(max-width:640px){#perfilTela .ops{grid-template-columns:1fr}}
+.wzTopo{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+#wzBarra{height:6px;background:var(--lin);border-radius:3px;overflow:hidden}#wzFeito{height:100%;background:var(--marca2);width:0;transition:width .3s}
+#wzPontos{display:flex;flex-wrap:wrap;gap:4px}#wzPontos button{font-size:11px;padding:3px 8px;border-radius:12px;border:1px solid var(--lin);background:#fff;color:#555;cursor:pointer}
+#wzPontos button.at{background:var(--marca);color:#fff;border-color:var(--marca)}#wzPontos button.ok{border-color:var(--marca2);color:var(--marca)}
+#fluxoAval .passo{display:none;margin-bottom:10px}#fluxoAval .passo.at{display:block}
+#fluxoAval h3{margin:0 0 10px;font-size:17px;color:var(--marca)}
+.ops3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.ops3 button{background:#fff;border:2px solid var(--lin);border-radius:12px;padding:14px;text-align:left;cursor:pointer;font:inherit;color:var(--esc)}
+.ops3 button b{display:block;font-size:15px;margin-bottom:4px}.ops3 button span{font-size:12px;color:#555}
+.ops3 button.sel{border-color:var(--marca2);background:#f0faf5}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.chips button{border:1px solid var(--lin);background:#fff;border-radius:16px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.chips button.sel{background:var(--marca);color:#fff;border-color:var(--marca)}.chips input{border:1px solid var(--lin);border-radius:16px;padding:6px 10px;font:inherit;font-size:13px;min-width:160px}
+#fluxoAval .q{font-weight:700;font-size:13px;margin-top:8px}
+.wzNav{display:flex;align-items:center;gap:10px;position:sticky;bottom:0;z-index:5}
+.fotosGrade{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.fotosGrade div{border:1px solid var(--lin);border-radius:8px;padding:6px;background:#fff;font-size:12px}.fotosGrade img{width:100%;height:100px;object-fit:cover;border-radius:6px}
+.fotosGrade input{width:100%;margin-top:4px;font-size:12px}
+.quesito{display:grid;grid-template-columns:120px 1fr 1fr 24px;gap:6px;margin-bottom:6px}.quesito textarea,.quesito input{font:inherit;font-size:13px}
+@media(max-width:640px){.quesito{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -460,116 +480,184 @@ body.corretor .a_naoCor,body.corretor #a_pubL{display:none}
 </div>
 
 <div id="fluxoAval" style="display:none">
-<h2>2. Avaliação de imóvel</h2>
-<div class="card" style="margin-bottom:10px;font-size:13px;color:#444" id="a_intro">Laudo de avaliação (ABNT NBR 14653-1:2019, 14653-2:2011 urbano, 14653-3:2019 rural), PTAM do corretor (Res. COFECI 1.066/2007) ou laudo pericial de avaliação (CPC, art. 473). O sistema calcula, enquadra os graus e gera o documento em PDF e Word. Nenhum dado é inventado: o que faltar sai como [A PREENCHER].</div>
-<div class="card">
-  <div class="linha">
-    <label class="campo" id="a_pubL">Documento<select id="a_pub"><option value="engenheiro">Laudo de avaliação – NBR 14653 (engenheiro/arquiteto)</option><option value="perito">Laudo pericial de avaliação (perito judicial)</option><option value="corretor">PTAM – Parecer Técnico de Avaliação Mercadológica (corretor)</option></select></label>
-    <label class="campo">Imóvel<select id="a_tipo"><option value="urbano">Urbano (NBR 14653-2)</option><option value="rural">Rural (NBR 14653-3)</option></select></label>
-    <label class="campo">Método<select id="a_met"><option value="fatores">Comparativo – tratamento por fatores</option><option value="regressao">Comparativo – regressão linear (inferência estatística)</option><option value="evolutivo">Evolutivo (terreno + benfeitorias)</option><option value="renda">Capitalização da renda</option></select></label>
-  </div>
+<div class="wzTopo">
+  <div><b id="wzTit" style="font-size:17px">Avaliação de imóvel</b><div id="wzSub" style="font-size:12px;color:#666"></div></div>
+  <div id="wzBarra"><div id="wzFeito"></div></div>
+  <div id="wzPontos"></div>
 </div>
-<div class="card"><b style="font-size:14px">Imóvel avaliando</b>
-  <div class="linha">
-    <label class="campo">Endereço / localização<input id="a_end"></label><label class="campo">Município/UF<input id="a_mun"></label>
-    <label class="campo">Proprietário<input id="a_prop"></label>
+
+<div class="passo card" data-t="Documento" data-cond="naoCorretor">
+  <h3>Que documento você vai fazer?</h3>
+  <div class="ops3" data-escolha="a_pub">
+    <button type="button" data-v="engenheiro"><b>Laudo de avaliação</b><span>ABNT NBR 14653 – engenheiro, arquiteto ou agrônomo, com ART/RRT</span></button>
+    <button type="button" data-v="perito"><b>Laudo pericial</b><span>Perito judicial – processo, quesitos e respostas (CPC, art. 473)</span></button>
+    <button type="button" data-v="corretor"><b>PTAM</b><span>Parecer do corretor de imóveis (Res. COFECI 1.066/2007)</span></button>
   </div>
-  <div class="linha">
-    <label class="campo">Matrícula / RI<input id="a_mat"></label><label class="campo" id="a_inscL">Inscrição imobiliária<input id="a_insc"></label>
-    <label class="campo">Área do terreno (m²)<input id="a_at" inputmode="decimal"></label><label class="campo">Área construída (m²)<input id="a_ac" inputmode="decimal"></label>
-  </div>
-  <div class="linha">
-    <label class="campo">Área considerada no cálculo (m²) *<input id="a_area" inputmode="decimal" placeholder="a mesma unidade das amostras"></label>
-    <label class="campo">Coordenadas (opcional)<input id="a_coord"></label><label class="campo">Data da vistoria<input id="a_vist" placeholder="dd/mm/aaaa"></label>
-  </div>
-  <label class="campo">Descrição (terreno, benfeitorias, padrão, conservação, infraestrutura)<textarea id="a_desc" rows="3"></textarea></label>
+  <input type="hidden" id="a_pub" value="engenheiro">
 </div>
-<div class="card"><b style="font-size:14px">Solicitante e finalidade</b>
-  <div class="linha">
-    <label class="campo">Solicitante<input id="a_sol"></label><label class="campo">CPF/CNPJ<input id="a_soldoc"></label>
-    <label class="campo">Finalidade<input id="a_fin" placeholder="Ex.: garantia, partilha, compra e venda, ação judicial"></label>
+
+<div class="passo card" data-t="Imóvel">
+  <h3>O imóvel é urbano ou rural?</h3>
+  <div class="ops3" data-escolha="a_tipo">
+    <button type="button" data-v="urbano"><b>🏙️ Urbano</b><span>NBR 14653-2</span></button>
+    <button type="button" data-v="rural"><b>🌾 Rural</b><span>NBR 14653-3</span></button>
   </div>
-  <div class="linha">
-    <label class="campo">Objetivo<input id="a_obj" value="Determinar o valor de mercado para compra e venda"></label>
-    <label class="campo">Data de referência *<input id="a_dref" placeholder="dd/mm/aaaa"></label><label class="campo">Local do documento<input id="a_local" placeholder="Cidade/UF"></label>
-    <label class="campo">Data do documento<input id="a_ddoc" placeholder="dd de mês de aaaa"></label>
-  </div>
+  <input type="hidden" id="a_tipo" value="urbano">
+  <h3 style="margin-top:16px">Que tipo de imóvel?</h3>
+  <div class="chips" data-campo="c_tipo_imovel" data-um="1" id="chTipoImovel"></div>
 </div>
-<div class="card a_comp"><b style="font-size:14px">Dados de mercado</b>
-  <p style="font-size:12px;color:#666;margin:4px 0">Cada amostra com fonte (anunciante, telefone ou link) e data. Atributos (localização, padrão, topografia, capacidade de uso…) entram como colunas: em fatores, como índices (F = índice do avaliando ÷ índice da amostra); em regressão, como variáveis.</p>
+
+<div class="passo card" data-t="Objetivo">
+  <h3>Para quem e para quê é a avaliação?</h3>
+  <div class="linha"><label class="campo">Solicitante (nome ou razão social)<input id="a_sol"></label><label class="campo">CPF/CNPJ<input id="a_soldoc"></label></div>
+  <div class="q">Finalidade</div>
+  <div class="chips" data-campo="a_fin" data-um="1" data-outro="1" data-ops="Garantia bancária|Compra e venda|Partilha / inventário|Ação judicial|Desapropriação|Locação|Seguro|Regularização / tributário"></div>
+  <div class="q">Objetivo</div>
+  <div class="chips" data-campo="a_obj" data-um="1" data-outro="1" data-ops="Determinar o valor de mercado para compra e venda|Determinar o valor de locação|Determinar o valor de liquidação forçada"></div>
+  <input type="hidden" id="a_fin"><input type="hidden" id="a_obj" value="Determinar o valor de mercado para compra e venda">
+  <div class="linha"><label class="campo">Data de referência do valor *<input id="a_dref" placeholder="dd/mm/aaaa"></label></div>
+</div>
+
+<div class="passo card" data-t="Processo" data-cond="perito">
+  <h3>Dados do processo</h3>
+  <div class="linha"><label class="campo">Processo nº<input id="q_proc"></label><label class="campo">Juízo / Vara<input id="q_juizo"></label><label class="campo">Comarca<input id="q_com"></label></div>
+  <div class="linha"><label class="campo">Partes<input id="q_partes" placeholder="Autor x Réu"></label><label class="campo">Objeto da perícia<input id="q_obj"></label></div>
+  <label class="campo">Breve histórico (opcional)<textarea id="q_hist" rows="2"></textarea></label>
+  <div class="q">Quesitos</div>
+  <div id="q_lista"></div>
+  <button type="button" id="q_add">+ quesito</button>
+</div>
+
+<div class="passo card" data-t="Localização">
+  <h3>Onde fica o imóvel?</h3>
+  <div class="linha"><label class="campo">Endereço / localidade<input id="a_end" placeholder="Rua, nº, bairro – ou localidade rural"></label><label class="campo">Município/UF<input id="a_mun"></label></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0">
-    <button type="button" id="a_add">+ amostra</button><button type="button" id="a_addAttr">+ atributo (coluna)</button>
-    <button type="button" id="a_colar">Colar planilha</button>
+    <button type="button" id="a_gps">📍 Usar o GPS do aparelho</button>
+    <button type="button" id="a_geo">🔎 Procurar o endereço no mapa</button>
+    <span id="a_gpsInfo" style="font-size:12px;color:#555;align-self:center"></span>
+  </div>
+  <div id="a_mapa" style="height:320px;border-radius:8px;border:1px solid var(--lin);display:none"></div>
+  <p style="font-size:12px;color:#666;margin:4px 0">Em campo, use o GPS na frente do imóvel (ou na sede, se for rural). No escritório, procure o endereço e arraste o marcador até o local. O ponto vai para o croqui de localização do laudo.</p>
+  <input type="hidden" id="a_lat"><input type="hidden" id="a_lon"><input type="hidden" id="a_orig">
+  <div class="so_rural">
+    <label class="campo">Itinerário de acesso (a partir da sede do município)<textarea id="a_itin" rows="3" placeholder="Ex.: Saindo do centro pela SC-410 sentido ..., percorrer 12 km, entrar à direita na Estrada Geral ... por 3,5 km até a sede."></textarea></label>
+    <label class="campo">Distância até a sede do município<input id="c_distancia" placeholder="Ex.: 15 km, sendo 12 km asfaltados"></label>
+  </div>
+</div>
+
+<div class="passo card" data-t="Documentação">
+  <h3>Documentação e áreas</h3>
+  <div class="linha"><label class="campo">Proprietário<input id="a_prop"></label><label class="campo">Matrícula e Registro de Imóveis<input id="a_mat" placeholder="Ex.: 12.345 – 1º RI de Itapema"></label></div>
+  <div class="linha"><label class="campo" id="a_inscL">Inscrição imobiliária<input id="a_insc"></label>
+    <label class="campo">Área do terreno (m²)<input id="a_at" inputmode="decimal"></label><label class="campo so_constr">Área construída (m²)<input id="a_ac" inputmode="decimal"></label></div>
+</div>
+
+<div class="passo card" data-t="Características">
+  <h3>Como é o imóvel e a região?</h3>
+  <div id="carPerg"></div>
+  <label class="campo">Outras observações (opcional)<textarea id="c_outros" rows="2"></textarea></label>
+</div>
+
+<div class="passo card" data-t="Vistoria e fotos">
+  <h3>Vistoria e fotos</h3>
+  <div class="linha"><label class="campo">Data da vistoria<input id="a_vist" placeholder="dd/mm/aaaa"></label><label class="campo">Acompanhada por (opcional)<input id="a_acomp"></label></div>
+  <label class="btnArq" style="display:inline-block;cursor:pointer;padding:9px 14px;border-radius:8px;background:var(--marca2);color:#fff;font-weight:700;font-size:14px">📷 Adicionar fotos<input type="file" id="a_fotos" accept="image/*" multiple style="display:none"></label>
+  <span style="font-size:12px;color:#666"> A primeira foto vai para a capa. Até 24 fotos.</span>
+  <div id="a_fotosLista" class="fotosGrade"></div>
+</div>
+
+<div class="passo card" data-t="Mercado">
+  <h3>Como está o mercado para este imóvel?</h3>
+  <div class="q">Desempenho do mercado</div><div class="chips" data-campo="d_desempenho" data-um="1" data-ops="Aquecido|Normal|Desaquecido"></div>
+  <div class="q">Número de ofertas semelhantes</div><div class="chips" data-campo="d_ofertas" data-um="1" data-ops="Muitas|Médio|Poucas"></div>
+  <div class="q">Absorção pelo mercado</div><div class="chips" data-campo="d_absorcao" data-um="1" data-ops="Rápida|Normal|Lenta"></div>
+  <div class="q">Liquidez do imóvel avaliando</div><div class="chips" data-campo="d_liquidez" data-um="1" data-ops="Alta|Média|Baixa"></div>
+  <div class="linha"><label class="campo">Público-alvo<input id="d_publico" placeholder="Ex.: famílias, investidores, produtores rurais"></label></div>
+  <div class="linha"><label class="campo">Fatores que valorizam<input id="d_facilitadores"></label><label class="campo">Fatores que desvalorizam<input id="d_limitantes"></label></div>
+  <label class="campo">Comentário (opcional)<textarea id="a_diag" rows="2"></textarea></label>
+</div>
+
+<div class="passo card" data-t="Metodologia">
+  <h3>Qual método você vai usar?</h3>
+  <div class="ops3" data-escolha="a_met">
+    <button type="button" data-v="fatores"><b>Comparativo – fatores</b><span>Amostras de imóveis semelhantes, ajustadas por fatores (oferta, área, localização…)</span></button>
+    <button type="button" data-v="regressao"><b>Comparativo – regressão</b><span>Inferência estatística; pede mais amostras</span></button>
+    <button type="button" data-v="evolutivo"><b>Evolutivo</b><span>Terreno + custo da construção depreciado</span></button>
+    <button type="button" data-v="renda"><b>Renda</b><span>Imóvel locado: renda ÷ taxa</span></button>
+  </div>
+  <input type="hidden" id="a_met" value="fatores">
+  <p id="a_metDica" style="font-size:12px;color:#666"></p>
+  <label class="campo">Por que este método? (opcional – sem preencher, vai o texto padrão)<input id="a_justMet"></label>
+</div>
+
+<div class="passo card" data-t="Comparativos" data-cond="comparativo">
+  <h3>Dados de mercado (comparativos)</h3>
+  <div class="linha"><label class="campo">Área do imóvel avaliando considerada no cálculo (m²) *<input id="a_area" inputmode="decimal"></label>
+    <label class="campo">Fator de oferta para anúncios<input id="a_fo" inputmode="decimal" placeholder="ex.: 0,90"></label>
+    <label class="campo so_fat">Expoente do fator área (vazio = sem)<input id="a_exp" inputmode="decimal" placeholder="ex.: 0,25"></label>
+    <label class="campo so_reg">Variável dependente<select id="a_dep"><option value="unitario">Valor unitário (R$/m²)</option><option value="total">Valor total (R$)</option></select></label></div>
+  <p style="font-size:12px;color:#666;margin:4px 0">Cada dado com fonte (anunciante, telefone ou link) e data. Atributos (localização, padrão, capacidade de uso…) entram como colunas com índices numéricos.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0">
+    <button type="button" id="a_add">+ dado</button><button type="button" id="a_addAttr">+ atributo (coluna)</button><button type="button" id="a_colar">Colar planilha</button>
   </div>
   <div style="overflow-x:auto"><table id="a_tab" class="matTab" style="font-size:12px"></table></div>
+  <div class="so_fat" style="font-size:13px;margin-top:6px">Índices usados como fatores: <span id="a_idx"></span></div>
+  <div class="so_reg" style="font-size:13px;margin-top:6px">Variáveis do modelo: <span id="a_vars"></span></div>
   <details style="margin-top:8px"><summary><b>🔎 Sugerir anúncios da internet</b> <span style="font-size:12px;color:#777">(você confere e aprova cada um)</span></summary>
     <div class="linha"><label class="campo">Descreva o imóvel para a busca<input id="a_busca" placeholder="Ex.: terreno de 450 m² no bairro Meia Praia, Itapema/SC"></label><button type="button" id="a_buscar" style="align-self:flex-end">Pesquisar</button></div>
     <div id="a_sug" style="font-size:12px"></div>
   </details>
 </div>
-<div class="card a_fat"><b style="font-size:14px">Tratamento por fatores</b>
-  <div class="linha">
-    <label class="campo">Fator de oferta padrão (ofertas)<input id="a_fo" inputmode="decimal" placeholder="ex.: 0,90"></label>
-    <label class="campo">Expoente do fator área (vazio = sem fator área)<input id="a_exp" inputmode="decimal" placeholder="ex.: 0,25"></label>
-  </div>
-  <div style="font-size:13px">Índices usados como fatores: <span id="a_idx"></span></div>
+
+<div class="passo card" data-t="Cálculo" data-cond="evoRenda">
+  <div class="so_evo"><h3>Método evolutivo</h3>
+  <div class="linha"><label class="campo">Valor do terreno (R$)<input id="e_vt" inputmode="decimal"></label><label class="campo">Área equivalente de construção (m²)<input id="e_aeq" inputmode="decimal"></label>
+    <label class="campo">Custo unitário (R$/m²)<input id="e_cub" inputmode="decimal"></label><label class="campo">Fonte do custo<input id="e_fonte" placeholder="Ex.: CUB/SC R8-N, mês/ano – Sinduscon"></label></div>
+  <div class="linha"><label class="campo">BDI (%)<input id="e_bdi" inputmode="decimal"></label><label class="campo">Idade aparente (anos)<input id="e_id" inputmode="decimal"></label>
+    <label class="campo">Vida útil (anos)<input id="e_vu" inputmode="decimal"></label><label class="campo">Valor residual (%)<input id="e_res" inputmode="decimal"></label></div>
+  <div class="linha"><label class="campo">Estado de conservação<select id="e_est"><option value="a">a – Novo</option><option value="b">b – Entre novo e regular</option><option value="c" selected>c – Regular</option><option value="d">d – Entre regular e reparos simples</option><option value="e">e – Reparos simples</option><option value="f">f – Entre reparos simples e importantes</option><option value="g">g – Reparos importantes</option><option value="h">h – Entre reparos importantes e sem valor</option><option value="i">i – Sem valor</option></select></label>
+    <label class="campo">Fator de comercialização<input id="e_fc" inputmode="decimal"></label></div></div>
+  <div class="so_ren"><h3>Capitalização da renda</h3>
+  <div class="linha"><label class="campo">Renda mensal (R$)<input id="r_rm" inputmode="decimal"></label><label class="campo">Vacância (%)<input id="r_vac" inputmode="decimal"></label>
+    <label class="campo">Despesas (%)<input id="r_desp" inputmode="decimal"></label><label class="campo">Taxa de capitalização (% a.a.)<input id="r_tx" inputmode="decimal"></label></div>
+  <label class="campo">Fonte da taxa<input id="r_fonte"></label></div>
+  <label class="campo">Área considerada (m²) *<input id="a_area2" inputmode="decimal"></label>
 </div>
-<div class="card a_reg"><b style="font-size:14px">Regressão linear</b>
-  <div class="linha"><label class="campo">Variável dependente<select id="a_dep"><option value="unitario">Valor unitário (R$/m²)</option><option value="total">Valor total (R$)</option></select></label>
-    <label class="campo">Fator de oferta padrão (ofertas)<input id="a_fo2" inputmode="decimal" placeholder="ex.: 0,90"></label></div>
-  <div style="font-size:13px">Variáveis independentes: <span id="a_vars"></span></div>
-  <p style="font-size:12px;color:#666;margin:4px 0">O sistema testa as transformações (x, ln x, 1/x, x²) e escolhe o maior R² ajustado com todos os regressores significativos.</p>
+
+<div class="passo card" data-t="Especificação" data-cond="naoCorretor">
+  <h3>Especificação e ressalvas</h3>
+  <div class="linha"><label class="campo">Caracterização do imóvel avaliando<select id="a_g1"><option value="3">Completa quanto a todas as variáveis/fatores analisados (III)</option><option value="2" selected>Completa quanto aos utilizados no tratamento (II)</option><option value="1">Adoção de situação paradigma (I)</option></select></label>
+    <label class="campo" id="a_gdL">Enquadramento global declarado<select id="a_gd"><option value="">a preencher</option><option value="3">III</option><option value="2">II</option><option value="1">I</option></select></label></div>
+  <div class="q">Pressupostos e ressalvas (marque as que valem e acrescente as suas)</div>
+  <div id="a_ressLista"></div>
+  <label class="campo">Outras ressalvas (uma por linha)<textarea id="a_ress" rows="2"></textarea></label>
 </div>
-<div class="card a_evo"><b style="font-size:14px">Método evolutivo</b>
-  <div class="linha">
-    <label class="campo">Valor do terreno (R$)<input id="e_vt" inputmode="decimal"></label><label class="campo">Área equivalente de construção (m²)<input id="e_aeq" inputmode="decimal"></label>
-    <label class="campo">Custo unitário (R$/m²)<input id="e_cub" inputmode="decimal"></label><label class="campo">Fonte do custo<input id="e_fonte" placeholder="Ex.: CUB/SC R8-N, mês/ano – Sinduscon"></label>
-  </div>
-  <div class="linha">
-    <label class="campo">BDI (%)<input id="e_bdi" inputmode="decimal"></label><label class="campo">Idade aparente (anos)<input id="e_id" inputmode="decimal"></label>
-    <label class="campo">Vida útil (anos)<input id="e_vu" inputmode="decimal"></label><label class="campo">Valor residual (%)<input id="e_res" inputmode="decimal"></label>
-    <label class="campo">Estado de conservação<select id="e_est"><option value="a">a – Novo</option><option value="b">b – Entre novo e regular</option><option value="c" selected>c – Regular</option><option value="d">d – Entre regular e reparos simples</option><option value="e">e – Reparos simples</option><option value="f">f – Entre reparos simples e importantes</option><option value="g">g – Reparos importantes</option><option value="h">h – Entre reparos importantes e sem valor</option><option value="i">i – Sem valor</option></select></label>
-    <label class="campo">Fator de comercialização<input id="e_fc" inputmode="decimal"></label>
-  </div>
+
+<div class="passo card" data-t="Conclusão">
+  <h3>Resultado e conclusão</h3>
+  <div id="a_res" style="font-size:14px;margin:6px 0">calculando…</div>
+  <div class="linha"><label class="campo">Valor adotado (opcional, dentro do campo de arbítrio ±15 %)<input id="a_adot" inputmode="decimal"></label>
+    <label class="campo">Justificativa do valor adotado<input id="a_just"></label></div>
+  <label style="font-size:13px"><input type="checkbox" id="a_arr"> Arredondar o valor final (até 1 %)</label>
+  <div><button type="button" id="a_calc" style="margin-top:8px">Recalcular</button></div>
 </div>
-<div class="card a_ren"><b style="font-size:14px">Capitalização da renda</b>
-  <div class="linha">
-    <label class="campo">Renda mensal (R$)<input id="r_rm" inputmode="decimal"></label><label class="campo">Vacância (%)<input id="r_vac" inputmode="decimal"></label>
-    <label class="campo">Despesas (%)<input id="r_desp" inputmode="decimal"></label><label class="campo">Taxa de capitalização (% a.a.)<input id="r_tx" inputmode="decimal"></label>
-    <label class="campo">Fonte da taxa<input id="r_fonte"></label>
-  </div>
+
+<div class="passo card" data-t="Avaliador e anexos">
+  <h3>Quem assina e o que vai anexado</h3>
+  <div class="linha"><label class="campo">Nome *<input id="a_rtn"></label><label class="campo">Título *<input id="a_rtt" placeholder="Eng. Civil / Arquiteto / Eng. Agrônomo / Corretor de Imóveis"></label><label class="campo">Registro *<input id="a_rtr" placeholder="CREA, CAU ou CRECI"></label></div>
+  <div class="linha"><label class="campo a_naoCor">ART/RRT nº<input id="a_art"></label><label class="campo a_cor">CNAI (opcional)<input id="a_cnai"></label>
+    <label class="campo">Local<input id="a_local" placeholder="Cidade/UF"></label><label class="campo">Data do documento<input id="a_ddoc" placeholder="8 de dezembro de 2026"></label></div>
+  <label class="campo a_cor">Breve currículo do avaliador<textarea id="a_cv" rows="2"></textarea></label>
+  <div class="q">Anexos (matrícula, ART, CAR, plantas… – PDF ou imagem)</div>
+  <label class="btnArq" style="display:inline-block;cursor:pointer;padding:8px 12px;border-radius:8px;border:1px solid var(--lin);background:#fff;font-size:14px">📎 Adicionar anexo<input type="file" id="a_anexos" accept=".pdf,image/*" multiple style="display:none"></label>
+  <div id="a_anexLista" style="font-size:13px;margin-top:6px"></div>
 </div>
-<div class="card a_tec"><b style="font-size:14px">Avaliador e especificação</b>
-  <div class="linha">
-    <label class="campo">Nome do avaliador *<input id="a_rtn"></label><label class="campo">Título *<input id="a_rtt" placeholder="Eng. Civil / Arquiteto / Corretor de Imóveis"></label>
-    <label class="campo">Registro *<input id="a_rtr" placeholder="CREA, CAU ou CRECI"></label>
-  </div>
-  <div class="linha">
-    <label class="campo">Caracterização do avaliando (item 1)<select id="a_g1"><option value="3">Completa quanto a todas as variáveis/fatores analisados (III)</option><option value="2" selected>Completa quanto aos utilizados no tratamento (II)</option><option value="1">Adoção de situação paradigma (I)</option></select></label>
-    <label class="campo" id="a_gdL">Enquadramento global declarado (rural/evolutivo/renda)<select id="a_gd"><option value="">a preencher</option><option value="3">III</option><option value="2">II</option><option value="1">I</option></select></label>
-    <label class="campo a_naoCor">ART/RRT nº<input id="a_art"></label>
-  </div>
-  <label class="campo a_naoCor">Diagnóstico de mercado (liquidez, ofertas, absorção)<textarea id="a_diag" rows="2"></textarea></label>
-  <label class="campo a_naoCor">Pressupostos e ressalvas (um por linha; vazio = padrão)<textarea id="a_ress" rows="2"></textarea></label>
-  <div class="linha">
-    <label class="campo">Valor adotado (opcional, dentro do campo de arbítrio ±15 %)<input id="a_adot" inputmode="decimal"></label>
-    <label class="campo">Justificativa do valor adotado<input id="a_just"></label>
-    <label style="font-size:13px;align-self:flex-end"><input type="checkbox" id="a_arr"> Arredondar o valor final (até 1 %)</label>
-  </div>
-  <div class="a_cor"><label class="campo">CNAI (opcional)<input id="a_cnai"></label><label class="campo">Breve currículo do avaliador (art. 5º, VI)<textarea id="a_cv" rows="2"></textarea></label></div>
-</div>
-<div class="card a_per"><b style="font-size:14px">Perícia judicial</b>
-  <div class="linha">
-    <label class="campo">Processo nº<input id="p_proc"></label><label class="campo">Juízo / Vara<input id="p_juizo"></label><label class="campo">Comarca<input id="p_com"></label>
-  </div>
-  <div class="linha"><label class="campo">Partes<input id="p_partes"></label><label class="campo">Objeto da perícia<input id="p_obj"></label></div>
-  <label class="campo">Quesitos e respostas (um por linha: parte | quesito | resposta)<textarea id="p_q" rows="4" placeholder="Autor | Qual o valor de mercado do imóvel? | Conforme item Resultado, R$ ..."></textarea></label>
-</div>
-<div class="card">
-  <button type="button" id="a_calc">Calcular e conferir</button> <button type="button" class="prim" id="a_gerar">Gerar documento</button>
-  <span id="a_info" style="font-size:12px;color:#555"></span>
-  <div id="a_res" style="font-size:13px;margin-top:8px"></div>
-  <div class="err" id="a_err"></div>
+
+<div class="card wzNav">
+  <button type="button" id="wzVoltar">← Voltar</button>
+  <span id="a_err" class="err" style="flex:1"></span>
+  <button type="button" class="prim" id="wzProx">Próximo →</button>
+  <button type="button" class="prim" id="a_gerar" style="display:none">Gerar documento</button>
 </div>
 </div>
 
@@ -1219,34 +1307,199 @@ $('s_btnGerar').onclick = async () => {
 $('btnSigef2').onclick = () => baixar('sigef_ods');
 $('btnZip2').onclick = () => baixar('pacote');
 
-// ---------------- avaliação de imóveis (laudo NBR 14653, PTAM, laudo pericial)
-const AVD = { attrs: [], rows: [], aval: {} };
+// ---------------- avaliação de imóveis: questionário passo a passo (laudo NBR 14653, PTAM, laudo pericial)
+const AVD = { attrs: [], rows: [], aval: {}, fotos: [], anexos: [], quesitos: [] };
 const numBR = t => { const x = nUS(t); return x === '' ? null : parseFloat(x); };
+const TIPOS = { urbano: ['Terreno', 'Casa', 'Apartamento', 'Sala comercial', 'Loja', 'Galpão', 'Prédio'], rural: ['Terra nua', 'Sítio / chácara', 'Fazenda', 'Gleba'] };
+// perguntas de caracterização: [campo, pergunta, tipo, opções, condição]
+const CAR_Q = {
+  urbano: [['uso_regiao', 'Uso predominante da região', 'um', 'Residencial|Comercial|Misto|Industrial'],
+    ['infraestrutura', 'Infraestrutura disponível', 'multi', 'Água|Energia elétrica|Esgoto|Drenagem|Pavimentação|Iluminação pública|Coleta de lixo|Internet'],
+    ['servicos', 'Serviços próximos', 'multi', 'Comércio|Escolas|Saúde|Transporte coletivo|Bancos|Praia / lazer'],
+    ['zoneamento', 'Zoneamento (Plano Diretor)', 'txt'],
+    ['situacao', 'Situação na quadra', 'um', 'Meio de quadra|Esquina|Encravado|Quadra inteira'],
+    ['topografia', 'Topografia', 'um', 'Plana|Aclive leve|Aclive acentuado|Declive leve|Declive acentuado'],
+    ['formato', 'Formato', 'um', 'Regular|Irregular'],
+    ['testada', 'Testada (m)', 'txt'], ['profundidade', 'Profundidade média (m)', 'txt'],
+    ['solo', 'Superfície', 'um', 'Seca|Alagadiça|Rochosa'],
+    ['pavimentos', 'Nº de pavimentos', 'txt', '', 'constr'], ['padrao', 'Padrão construtivo', 'um', 'Baixo|Normal|Alto|Luxo', 'constr'],
+    ['idade', 'Idade aparente (anos)', 'txt', '', 'constr'],
+    ['conservacao', 'Estado de conservação', 'um', 'Novo|Bom|Regular|Necessita reparos simples|Necessita reparos importantes', 'constr'],
+    ['dormitorios', 'Dormitórios', 'txt', '', 'constr'], ['banheiros', 'Banheiros', 'txt', '', 'constr'], ['vagas', 'Vagas de garagem', 'txt', '', 'constr'],
+    ['acabamentos', 'Acabamentos principais', 'txt', '', 'constr']],
+  rural: [['acesso', 'Acesso', 'um', 'Asfalto|Estrada de chão boa|Estrada de chão precária|Somente servidão'],
+    ['relevo', 'Relevo', 'um', 'Plano|Suave ondulado|Ondulado|Forte ondulado|Montanhoso'],
+    ['solos', 'Solos', 'txt'], ['capacidade_uso', 'Classe de capacidade de uso', 'multi', 'I|II|III|IV|V|VI|VII|VIII'],
+    ['recursos_hidricos', 'Recursos hídricos', 'multi', 'Rio|Arroio / sanga|Nascente|Açude|Poço'],
+    ['vegetacao', 'Vegetação / APP / reserva legal', 'txt'],
+    ['uso_atual', 'Uso atual', 'multi', 'Lavoura|Pastagem|Reflorestamento|Fruticultura|Mata nativa|Sem uso'],
+    ['benfeitorias', 'Benfeitorias', 'txt'], ['energia', 'Energia elétrica', 'um', 'Monofásica|Trifásica|Sem energia'],
+    ['car', 'CAR', 'txt'], ['ccir', 'CCIR / NIRF', 'txt']] };
+const RESS = ['As informações documentais (matrícula, áreas, titularidade) foram fornecidas pelo solicitante e consideradas verdadeiras; não foi feita pesquisa de ônus, ações ou débitos.',
+  'O valor refere-se à data de referência indicada e ao pagamento à vista, nas condições de mercado vigentes.',
+  'Os dados de mercado utilizados estão identificados com fonte e data, permitindo a sua verificação.',
+  'As áreas consideradas são as do documento apresentado; não foi feito levantamento topográfico.',
+  'Não foram avaliados móveis, equipamentos, semoventes ou fundo de comércio.'];
+const CAR = {};
+const pubAtual = () => $('a_pub').value, metAtual = () => $('a_met').value, tipoAtual = () => $('a_tipo').value;
+const temConstr = () => !['Terreno', 'Terra nua', 'Gleba'].includes(CAR.tipo_imovel);
+const COND = { naoCorretor: () => pubAtual() !== 'corretor', perito: () => pubAtual() === 'perito',
+  comparativo: () => ['fatores', 'regressao'].includes(metAtual()), evoRenda: () => ['evolutivo', 'renda'].includes(metAtual()) };
+function chips(div) {
+  const campo = div.dataset.campo, um = div.dataset.um === '1', ops = (div.dataset.ops || '').split('|').filter(Boolean);
+  const atual = () => { const v = campo.startsWith('c_') ? CAR[campo.slice(2)] : $(campo) ? $(campo).value : CAR[campo]; return Array.isArray(v) ? v : (v ? [v] : []); };
+  const salvar = v => { if (campo.startsWith('c_')) CAR[campo.slice(2)] = um ? (v[0] || '') : v; else if ($(campo)) $(campo).value = v.join(', '); else CAR[campo] = um ? (v[0] || '') : v; };
+  const desenhar = () => { const a = atual();
+    div.innerHTML = ops.map(o => `<button type="button" class="${a.includes(o) ? 'sel' : ''}">${escH(o)}</button>`).join('')
+      + (div.dataset.outro ? `<input placeholder="outro…" value="${escH(a.filter(x => !ops.includes(x)).join(', '))}">` : '');
+    div.querySelectorAll('button').forEach(b => b.onclick = () => { let v = atual(); const o = b.textContent;
+      v = um ? (v.includes(o) ? [] : [o]) : (v.includes(o) ? v.filter(x => x !== o) : [...v, o]); salvar(v); desenhar(); if (div.id === 'chTipoImovel') montarCar(); });
+    const inp = div.querySelector('input'); if (inp) inp.onchange = () => { const v = inp.value.trim(); salvar(v ? (um ? [v] : [...atual().filter(x => ops.includes(x)), v]) : atual().filter(x => ops.includes(x))); desenhar(); }; };
+  desenhar();
+}
+function montarCar() {
+  const t = tipoAtual();
+  $('chTipoImovel').dataset.ops = TIPOS[t].join('|'); $('chTipoImovel').dataset.outro = '1';
+  if (CAR.tipo_imovel && !TIPOS[t].includes(CAR.tipo_imovel) && TIPOS[t === 'urbano' ? 'rural' : 'urbano'].includes(CAR.tipo_imovel)) CAR.tipo_imovel = '';
+  chips($('chTipoImovel'));
+  $('carPerg').innerHTML = CAR_Q[t].filter(q => q[4] !== 'constr' || temConstr()).map(q => q[2] === 'txt'
+    ? `<label class="campo">${q[1]}<input data-car="${q[0]}" value="${escH(CAR[q[0]] || '')}"></label>`
+    : `<div class="q">${q[1]}</div><div class="chips" data-campo="c_${q[0]}" data-um="${q[2] === 'um' ? 1 : 0}" data-outro="1" data-ops="${q[3]}"></div>`).join('');
+  $('carPerg').querySelectorAll('.chips').forEach(chips);
+  $('carPerg').querySelectorAll('[data-car]').forEach(i => i.onchange = () => CAR[i.dataset.car] = i.value.trim());
+  document.querySelectorAll('.so_rural').forEach(x => x.style.display = t === 'rural' ? '' : 'none');
+  document.querySelectorAll('.so_constr').forEach(x => x.style.display = temConstr() ? '' : 'none');
+  $('a_inscL').firstChild.textContent = t === 'rural' ? 'CCIR / NIRF' : 'Inscrição imobiliária';
+}
+function escolhas() {
+  document.querySelectorAll('#fluxoAval [data-escolha]').forEach(g => { const alvo = $(g.dataset.escolha);
+    g.querySelectorAll('button').forEach(b => { b.classList.toggle('sel', b.dataset.v === alvo.value);
+      b.onclick = () => { alvo.value = b.dataset.v; escolhas(); if (g.dataset.escolha === 'a_tipo') montarCar(); ajustarAval(); }; }); });
+}
+// ---- passos
+let passoAt = 0;
+const passosVis = () => [...document.querySelectorAll('#fluxoAval .passo')].filter(p => !p.dataset.cond || COND[p.dataset.cond]());
+function irPasso(i) {
+  const ps = passosVis(); i = Math.max(0, Math.min(i, ps.length - 1)); passoAt = i;
+  document.querySelectorAll('#fluxoAval .passo').forEach(p => p.classList.remove('at')); ps[i].classList.add('at');
+  $('wzSub').textContent = `Passo ${i + 1} de ${ps.length} – ${ps[i].dataset.t}`;
+  $('wzFeito').style.width = ((i + 1) / ps.length * 100) + '%';
+  $('wzPontos').innerHTML = ps.map((p, k) => `<button type="button" class="${k === i ? 'at' : k < i ? 'ok' : ''}" data-k="${k}">${k + 1}. ${p.dataset.t}</button>`).join('');
+  $('wzPontos').querySelectorAll('button').forEach(b => b.onclick = () => irPasso(+b.dataset.k));
+  $('wzVoltar').style.visibility = i ? 'visible' : 'hidden';
+  const ult = i === ps.length - 1; $('wzProx').style.display = ult ? 'none' : ''; $('a_gerar').style.display = ult ? '' : 'none';
+  $('a_err').textContent = '';
+  if (ps[i].dataset.t === 'Localização') abrirMapa();
+  if (ps[i].dataset.t === 'Conclusão') calcularAval();
+  if (ps[i].dataset.t === 'Comparativos') { if (!$('a_area').value && $('a_at').value) $('a_area').value = $('a_at').value; avalTabela(); }
+  if (ps[i].dataset.t === 'Cálculo' && !$('a_area2').value) $('a_area2').value = $('a_ac').value || $('a_at').value;
+  $('fluxoAval').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('wzVoltar').onclick = () => irPasso(passoAt - 1);
+$('wzProx').onclick = () => {
+  const t = passosVis()[passoAt].dataset.t;
+  if (t === 'Objetivo' && !$('a_dref').value.trim()) { $('a_err').textContent = 'Informe a data de referência.'; return; }
+  if (t === 'Comparativos' && !numBR($('a_area').value)) { $('a_err').textContent = 'Informe a área do imóvel avaliando.'; return; }
+  irPasso(passoAt + 1); };
 function ajustarAval() {
-  const met = $('a_met').value, pub = $('a_pub').value, comp = met === 'fatores' || met === 'regressao';
-  document.querySelectorAll('.a_comp').forEach(x => x.style.display = comp ? '' : 'none');
-  document.querySelectorAll('.a_fat').forEach(x => x.style.display = met === 'fatores' ? '' : 'none');
-  document.querySelectorAll('.a_reg').forEach(x => x.style.display = met === 'regressao' ? '' : 'none');
-  document.querySelectorAll('.a_evo').forEach(x => x.style.display = met === 'evolutivo' ? '' : 'none');
-  document.querySelectorAll('.a_ren').forEach(x => x.style.display = met === 'renda' ? '' : 'none');
-  document.querySelectorAll('.a_per').forEach(x => x.style.display = pub === 'perito' ? '' : 'none');
+  const met = metAtual(), pub = pubAtual();
+  document.querySelectorAll('.so_fat').forEach(x => x.style.display = met === 'fatores' ? '' : 'none');
+  document.querySelectorAll('.so_reg').forEach(x => x.style.display = met === 'regressao' ? '' : 'none');
+  document.querySelectorAll('.so_evo').forEach(x => x.style.display = met === 'evolutivo' ? '' : 'none');
+  document.querySelectorAll('.so_ren').forEach(x => x.style.display = met === 'renda' ? '' : 'none');
   document.querySelectorAll('.a_cor').forEach(x => x.style.display = pub === 'corretor' ? '' : 'none');
   document.querySelectorAll('.a_naoCor').forEach(x => x.style.display = pub === 'corretor' ? 'none' : '');
-  $('a_inscL').firstChild.textContent = $('a_tipo').value === 'rural' ? 'CCIR / CAR / NIRF' : 'Inscrição imobiliária';
+  $('a_gdL').style.display = (tipoAtual() === 'rural' || ['evolutivo', 'renda'].includes(met)) ? '' : 'none';
+  $('a_metDica').textContent = { fatores: 'Bom para terrenos e imóveis com amostras parecidas. Mínimo de 3 dados (grau I); 5 para grau II e 12 para grau III.',
+    regressao: 'Pede mais dados: no urbano, pelo menos 3 × (nº de variáveis + 1) para grau I.', evolutivo: 'Útil para casas e benfeitorias quando faltam vendas de imóveis iguais.',
+    renda: 'Para imóveis cujo valor depende do aluguel (salas, lojas, galpões locados).' }[met];
   if (pub === 'corretor' && !$('a_rtt').value) $('a_rtt').value = 'Corretor de Imóveis';
-  avalTabela();
+  $('wzTit').textContent = { engenheiro: 'Laudo de avaliação', perito: 'Laudo pericial de avaliação', corretor: 'PTAM – Parecer Técnico de Avaliação Mercadológica' }[pub];
+  if (document.querySelector('#fluxoAval .passo.at')) irPasso(Math.min(passoAt, passosVis().length - 1));
 }
-['a_met', 'a_pub', 'a_tipo'].forEach(i => $(i).onchange = ajustarAval);
+// ---- mapa e GPS
+let MAPA = null, MARC = null;
+function carregarLeaflet() { return new Promise((ok, erro) => { if (window.L) return ok();
+  const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'; s.onload = ok; s.onerror = erro; document.head.appendChild(s); }); }
+async function abrirMapa() {
+  try { await carregarLeaflet(); } catch (e) { $('a_gpsInfo').textContent = 'Mapa indisponível agora; o GPS ainda funciona.'; return; }
+  $('a_mapa').style.display = 'block';
+  if (!MAPA) {
+    MAPA = L.map('a_mapa').setView([-27.6, -50.5], 6);
+    const ruas = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri' });
+    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri, Maxar' });
+    (tipoAtual() === 'rural' ? sat : ruas).addTo(MAPA); L.control.layers({ 'Ruas': ruas, 'Satélite': sat }).addTo(MAPA);
+    MAPA.on('click', e => marcar(e.latlng.lat, e.latlng.lng, 'marcação no mapa'));
+  }
+  setTimeout(() => MAPA.invalidateSize(), 50);
+  if ($('a_lat').value) marcar(+$('a_lat').value, +$('a_lon').value, $('a_orig').value, true);
+}
+function marcar(lat, lon, origem, semZoom) {
+  $('a_lat').value = lat.toFixed(7); $('a_lon').value = lon.toFixed(7); $('a_orig').value = origem;
+  $('a_gpsInfo').textContent = `Ponto: ${dmsTxt(lat, 'lat')}  ${dmsTxt(lon, 'lon')} (${origem})`;
+  if (!MAPA) return;
+  if (!MARC) { MARC = L.marker([lat, lon], { draggable: true }).addTo(MAPA); MARC.on('dragend', () => { const p = MARC.getLatLng(); marcar(p.lat, p.lng, 'marcação no mapa', true); }); }
+  else MARC.setLatLng([lat, lon]);
+  if (!semZoom) MAPA.setView([lat, lon], 17);
+}
+$('a_gps').onclick = () => {
+  if (!navigator.geolocation) { $('a_gpsInfo').textContent = 'Este aparelho não informa a localização.'; return; }
+  $('a_gpsInfo').textContent = 'Obtendo a posição do GPS…';
+  navigator.geolocation.getCurrentPosition(async p => { await abrirMapa();
+    marcar(p.coords.latitude, p.coords.longitude, `GPS do aparelho (precisão de ${Math.round(p.coords.accuracy)} m)`); },
+  e => { $('a_gpsInfo').textContent = e.code === 1 ? 'Permissão de localização negada no navegador.' : 'Não foi possível obter o GPS.'; },
+  { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); };
+$('a_geo').onclick = async () => {
+  const q = [$('a_end').value, $('a_mun').value, 'Brasil'].filter(Boolean).join(', ');
+  if (q.length < 8) { $('a_gpsInfo').textContent = 'Preencha o endereço e o município.'; return; }
+  $('a_gpsInfo').textContent = 'Procurando…';
+  try { const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=' + encodeURIComponent(q), { headers: { 'Accept-Language': 'pt-BR' } });
+    const j = await r.json(); if (!j.length) throw new Error();
+    await abrirMapa(); marcar(+j[0].lat, +j[0].lon, 'endereço localizado no mapa – conferir'); $('a_gpsInfo').textContent += ' – arraste o marcador até o local exato.';
+  } catch (e) { $('a_gpsInfo').textContent = 'Endereço não encontrado; clique no mapa para marcar.'; await abrirMapa(); } };
+// ---- fotos e anexos
+$('a_fotos').onchange = async () => {
+  for (const f of [...$('a_fotos').files].slice(0, 24 - AVD.fotos.length)) {
+    const url = await new Promise(ok => { const rd = new FileReader(); rd.onload = () => ok(rd.result); rd.readAsDataURL(f); });
+    const blob = await new Promise(ok => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1800 / Math.max(im.width, im.height));
+      const cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      cv.toBlob(b => ok(b || f), 'image/jpeg', 0.85); }; im.onerror = () => ok(f); im.src = url; });
+    AVD.fotos.push({ blob, nome: f.name.replace(/\.[^.]+$/, '') + '.jpg', url: URL.createObjectURL(blob), leg: '' });
+  }
+  $('a_fotos').value = ''; desenharFotos(); };
+function desenharFotos() {
+  $('a_fotosLista').innerHTML = AVD.fotos.map((f, i) => `<div><img src="${f.url}" alt=""><input data-f="${i}" placeholder="${i ? 'Legenda' : 'Legenda (capa)'}" value="${escH(f.leg)}">
+    <a href="#" data-fu="${i}">↑</a> <a href="#" data-fx="${i}">remover</a></div>`).join('');
+  $('a_fotosLista').querySelectorAll('[data-f]').forEach(x => x.onchange = () => AVD.fotos[+x.dataset.f].leg = x.value);
+  $('a_fotosLista').querySelectorAll('[data-fx]').forEach(x => x.onclick = e => { e.preventDefault(); AVD.fotos.splice(+x.dataset.fx, 1); desenharFotos(); });
+  $('a_fotosLista').querySelectorAll('[data-fu]').forEach(x => x.onclick = e => { e.preventDefault(); const i = +x.dataset.fu; if (i) { [AVD.fotos[i - 1], AVD.fotos[i]] = [AVD.fotos[i], AVD.fotos[i - 1]]; desenharFotos(); } });
+}
+$('a_anexos').onchange = () => { [...$('a_anexos').files].slice(0, 6 - AVD.anexos.length).forEach(f => AVD.anexos.push({ arq: f, tit: f.name.replace(/\.[^.]+$/, '') })); $('a_anexos').value = ''; desenharAnexos(); };
+function desenharAnexos() {
+  $('a_anexLista').innerHTML = AVD.anexos.map((a, i) => `<div>Anexo ${i + 1}: <input data-ax="${i}" value="${escH(a.tit)}" style="width:260px"> <a href="#" data-axr="${i}">remover</a></div>`).join('');
+  $('a_anexLista').querySelectorAll('[data-ax]').forEach(x => x.onchange = () => AVD.anexos[+x.dataset.ax].tit = x.value);
+  $('a_anexLista').querySelectorAll('[data-axr]').forEach(x => x.onclick = e => { e.preventDefault(); AVD.anexos.splice(+x.dataset.axr, 1); desenharAnexos(); });
+}
+// ---- quesitos
+function desenharQuesitos() {
+  $('q_lista').innerHTML = AVD.quesitos.map((q, i) => `<div class="quesito"><input data-q="${i}" data-k="parte" value="${escH(q.parte)}" placeholder="Parte (Autor, Réu, Juízo)">
+    <textarea data-q="${i}" data-k="q" rows="2" placeholder="Quesito">${escH(q.q)}</textarea><textarea data-q="${i}" data-k="r" rows="2" placeholder="Resposta">${escH(q.r)}</textarea><a href="#" data-qx="${i}">✕</a></div>`).join('');
+  $('q_lista').querySelectorAll('[data-q]').forEach(x => x.onchange = () => AVD.quesitos[+x.dataset.q][x.dataset.k] = x.value);
+  $('q_lista').querySelectorAll('[data-qx]').forEach(x => x.onclick = e => { e.preventDefault(); AVD.quesitos.splice(+x.dataset.qx, 1); desenharQuesitos(); });
+}
+$('q_add').onclick = () => { const ult = AVD.quesitos[AVD.quesitos.length - 1]; AVD.quesitos.push({ parte: ult ? ult.parte : 'Autor', q: '', r: '' }); desenharQuesitos(); };
+$('a_ressLista').innerHTML = RESS.map((r, i) => `<label style="display:block;font-size:13px;margin:3px 0"><input type="checkbox" data-rs="${i}"${i < 3 ? ' checked' : ''}> ${escH(r)}</label>`).join('');
+// ---- tabela de comparativos
 function avalTabela() {
-  const A = AVD.attrs, cel = (r, k, w, extra = '') => `<input data-r="${r}" data-k="${k}" value="${escH(r === 'av' ? (AVD.aval[k] ?? '') : (AVD.rows[r][k] ?? ''))}" style="width:${w}px" ${extra}>`;
-  let h = '<tr><th>Nº</th><th>Natureza</th><th>Endereço</th><th>Área (m²)</th><th>Valor (R$)</th><th>F. oferta</th><th>Fonte</th><th>Data</th><th title="com foto">Foto</th><th title="vistoriado pelo avaliador">Vist.</th>'
+  const A = AVD.attrs, cel = (r, k, w, extra = '') => `<input data-r="${r}" data-k="${k}" value="${escH(AVD.rows[r][k] ?? '')}" style="width:${w}px" ${extra}>`;
+  let h = '<tr><th>Nº</th><th>Natureza</th><th>Endereço</th><th>Área (m²)</th><th>Valor (R$)</th><th>F. oferta</th><th>Fonte</th><th>Data</th><th title="com foto">Foto</th><th title="vistoriado">Vist.</th>'
     + A.map((a, i) => `<th>${escH(a)} <a href="#" data-delattr="${i}" title="remover coluna">✕</a></th>`).join('') + '<th></th></tr>';
   AVD.rows.forEach((r, i) => {
     h += `<tr${r.excluir ? ' style="opacity:.45"' : ''}><td>${cel(i, 'id', 38)}</td><td><select data-r="${i}" data-k="natureza"><option${r.natureza === 'oferta' ? ' selected' : ''}>oferta</option><option${r.natureza === 'transacao' ? ' selected' : ''} value="transacao">transação</option></select></td>`
       + `<td>${cel(i, 'endereco', 140)}</td><td>${cel(i, 'area', 80)}</td><td>${cel(i, 'valor', 105)}</td><td>${cel(i, 'fator_oferta', 50, 'placeholder="padrão"')}</td><td>${cel(i, 'fonte', 150)}</td><td>${cel(i, 'data', 72)}</td>`
       + `<td><input type="checkbox" data-r="${i}" data-k="foto"${r.foto ? ' checked' : ''}></td><td><input type="checkbox" data-r="${i}" data-k="vistoriado"${r.vistoriado ? ' checked' : ''}></td>`
       + A.map(a => `<td><input data-r="${i}" data-a="${escH(a)}" value="${escH((r.atributos || {})[a] ?? '')}" style="width:64px"></td>`).join('')
-      + `<td><a href="#" data-del="${i}" title="remover">✕</a> <a href="#" data-exc="${i}" title="excluir do cálculo sem apagar">${r.excluir ? 'incluir' : 'excluir'}</a></td></tr>`;
+      + `<td><a href="#" data-del="${i}" title="remover">✕</a> <a href="#" data-exc="${i}">${r.excluir ? 'incluir' : 'excluir'}</a></td></tr>`;
   });
   h += `<tr style="background:#f0faf5"><td colspan="10"><b>Imóvel avaliando</b> (área considerada: ${escH($('a_area').value || '—')} m²)</td>` + A.map(a => `<td><input data-r="av" data-a="${escH(a)}" value="${escH(AVD.aval[a] ?? '')}" style="width:64px"></td>`).join('') + '<td></td></tr>';
   $('a_tab').innerHTML = h;
@@ -1268,69 +1521,81 @@ $('a_add').onclick = () => { AVD.rows.push({ id: String(AVD.rows.length + 1), na
 $('a_addAttr').onclick = () => { const n = (prompt('Nome do atributo (ex.: localizacao, padrao, topografia, capacidade_uso):') || '').trim().replace(/\s+/g, '_').toLowerCase();
   if (n && n !== 'area' && !AVD.attrs.includes(n)) { AVD.attrs.push(n); avalTabela(); } };
 $('a_colar').onclick = () => {
-  const t = prompt('Cole as linhas da planilha (com cabeçalho): numero, natureza, endereco, area, valor, fonte, data e colunas de atributos.'); if (!t) return;
-  const L = t.trim().split(/\r?\n/).map(l => l.split(/\t|;/)); const cab = L.shift().map(c => c.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
-  const mapa = { 'n': 'id', 'no': 'id', 'numero': 'id', 'id': 'id', natureza: 'natureza', endereco: 'endereco', area: 'area', valor: 'valor', preco: 'valor', fonte: 'fonte', data: 'data', 'fator_oferta': 'fator_oferta' };
-  cab.forEach(c => { if (!mapa[c] && c && !AVD.attrs.includes(c)) AVD.attrs.push(c.replace(/\s+/g, '_')); });
-  L.forEach(cols => { const r = { natureza: 'oferta', atributos: {} }; cols.forEach((v, i) => { const c = cab[i]; if (!c) return; if (mapa[c]) r[mapa[c]] = v.trim(); else r.atributos[c.replace(/\s+/g, '_')] = v.trim(); });
-    if (!r.id) r.id = String(AVD.rows.length + 1); if (/trans/i.test(r.natureza)) r.natureza = 'transacao'; else r.natureza = 'oferta'; AVD.rows.push(r); });
+  const t = prompt('Cole as linhas da planilha (com cabeçalho): numero, natureza, endereco, area, valor, fonte, data, lat, lon e colunas de atributos.'); if (!t) return;
+  const L2 = t.trim().split(/\r?\n/).map(l => l.split(/\t|;/)); const cab = L2.shift().map(c => c.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
+  const mapa = { 'n': 'id', 'no': 'id', 'numero': 'id', 'id': 'id', natureza: 'natureza', endereco: 'endereco', area: 'area', valor: 'valor', preco: 'valor', fonte: 'fonte', data: 'data', 'fator_oferta': 'fator_oferta', lat: 'lat', latitude: 'lat', lon: 'lon', longitude: 'lon' };
+  cab.forEach(c => { if (!mapa[c] && c && !AVD.attrs.includes(c.replace(/\s+/g, '_'))) AVD.attrs.push(c.replace(/\s+/g, '_')); });
+  L2.forEach(cols => { const r = { natureza: 'oferta', atributos: {} }; cols.forEach((v, i) => { const c = cab[i]; if (!c) return; if (mapa[c]) r[mapa[c]] = v.trim(); else r.atributos[c.replace(/\s+/g, '_')] = v.trim(); });
+    if (!r.id) r.id = String(AVD.rows.length + 1); r.natureza = /trans/i.test(r.natureza) ? 'transacao' : 'oferta'; AVD.rows.push(r); });
   avalTabela(); };
 $('a_buscar').onclick = async () => {
   const fd = new FormData(); fd.append('descricao', $('a_busca').value); $('a_sug').textContent = 'Pesquisando anúncios (até 2 minutos)…';
   try { const r = await fetch(API + '/api/avaliacao/sugerir', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r)); const j = await r.json();
     if (!j.anuncios.length) { $('a_sug').textContent = 'Nenhum anúncio com preço e área encontrado.'; return; }
     $('a_sug').innerHTML = (j.observacoes ? `<p>${escH(j.observacoes)}</p>` : '') + j.anuncios.map((a, i) => `<div style="border-bottom:1px solid var(--lin);padding:4px 0"><label><input type="checkbox" data-s="${i}"> <b>${escH(a.titulo || 'anúncio')}</b></label> – ${escH(a.endereco)} · ${a.area.toLocaleString('pt-BR')} m² · ${a.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} · ${escH(a.anunciante || '')} <a href="${escH(a.url)}" target="_blank" rel="noopener">abrir anúncio</a><br><span style="color:#777">${escH(a.caracteristicas || '')}</span></div>`).join('')
-      + '<p style="color:#a15c00">Abra cada anúncio e confira preço e área antes de aprovar.</p><button type="button" id="a_aprovar">Incluir os marcados na amostra</button>';
+      + '<p style="color:#a15c00">Abra cada anúncio e confira preço e área antes de aprovar.</p><button type="button" id="a_aprovar">Incluir os marcados</button>';
     $('a_aprovar').onclick = () => { $('a_sug').querySelectorAll('input[data-s]:checked').forEach(c => { const a = j.anuncios[+c.dataset.s];
       AVD.rows.push({ id: String(AVD.rows.length + 1), natureza: 'oferta', endereco: a.endereco, area: String(a.area).replace('.', ','), valor: String(a.valor).replace('.', ','),
         fonte: `${a.anunciante || 'anúncio'} – ${a.url}`, data: a.data || new Date().toLocaleDateString('pt-BR'), atributos: {} }); });
       avalTabela(); $('a_sug').innerHTML = '<span class="ok">Incluídos na tabela. Preencha os atributos de cada um.</span>'; };
   } catch (e) { $('a_sug').textContent = e.message; } };
+// ---- configuração enviada ao servidor
 function avalCfg() {
-  const v = id => $(id).value.trim(), met = v('a_met'), pub = v('a_pub');
+  const v = id => $(id).value.trim(), met = metAtual(), pub = pubAtual();
   const chk = id => [...$(id).querySelectorAll('input:checked')].map(x => x.value);
-  const fo = met === 'regressao' ? v('a_fo2') : v('a_fo');
-  const cfg = { publico: pub, tipo: v('a_tipo'), metodo: met, data_referencia: v('a_dref'), local: v('a_local'), data_documento: v('a_ddoc'),
-    solicitante: { nome: v('a_sol'), doc: v('a_soldoc') }, finalidade: v('a_fin'), objetivo: v('a_obj'),
-    imovel: { endereco: v('a_end'), municipio: v('a_mun'), proprietario: v('a_prop'), matricula: v('a_mat'), inscricao: v('a_insc'), area_terreno: numBR(v('a_at')), area_construida: numBR(v('a_ac')), coordenadas: v('a_coord'), data_vistoria: v('a_vist'), descricao: v('a_desc') },
-    avaliando: { area: numBR(v('a_area')), atributos: Object.fromEntries(Object.entries(AVD.aval).map(([k, x]) => [k, numBR(x)])) },
+  const area = COND.comparativo() ? numBR(v('a_area')) : numBR(v('a_area2'));
+  const car = { ...CAR, distancia: v('c_distancia'), outros: v('c_outros') };
+  if (!temConstr()) CAR_Q.urbano.filter(q => q[4] === 'constr').forEach(q => delete car[q[0]]);
+  const ress = [...$('a_ressLista').querySelectorAll('input:checked')].map(x => RESS[+x.dataset.rs]).concat(v('a_ress') ? v('a_ress').split(/\n/).map(x => x.trim()).filter(Boolean) : []);
+  const cfg = { publico: pub, tipo: tipoAtual(), metodo: met, data_referencia: v('a_dref'), local: v('a_local'), data_documento: v('a_ddoc'),
+    solicitante: { nome: v('a_sol'), doc: v('a_soldoc') }, finalidade: v('a_fin'), objetivo: v('a_obj'), justificativa_metodo: v('a_justMet'),
+    imovel: { endereco: v('a_end'), municipio: v('a_mun'), proprietario: v('a_prop'), matricula: v('a_mat'), inscricao: v('a_insc'), area_terreno: numBR(v('a_at')),
+      area_construida: temConstr() ? numBR(v('a_ac')) : null, data_vistoria: v('a_vist'), acompanhante: v('a_acomp'), itinerario: tipoAtual() === 'rural' ? v('a_itin') : '',
+      lat: v('a_lat') ? +v('a_lat') : null, lon: v('a_lon') ? +v('a_lon') : null, origem_coord: v('a_orig') },
+    caracterizacao: car,
+    diagnostico_q: { desempenho: CAR.d_desempenho || '', ofertas: CAR.d_ofertas || '', absorcao: CAR.d_absorcao || '', liquidez: CAR.d_liquidez || '',
+      publico: v('d_publico'), facilitadores: v('d_facilitadores'), limitantes: v('d_limitantes') }, diagnostico: v('a_diag'),
+    avaliando: { area, atributos: Object.fromEntries(Object.entries(AVD.aval).map(([k, x]) => [k, numBR(x)])) },
     amostras: AVD.rows.map(r => ({ id: r.id, natureza: r.natureza, endereco: r.endereco, area: numBR(r.area || ''), valor: numBR(r.valor || ''), fator_oferta: r.fator_oferta ? numBR(r.fator_oferta) : null,
-      fonte: r.fonte, data: r.data, foto: !!r.foto, vistoriado: !!r.vistoriado, excluir: !!r.excluir, atributos: Object.fromEntries(Object.entries(r.atributos || {}).filter(([k]) => AVD.attrs.includes(k)).map(([k, x]) => [k, numBR(x)])) })),
-    fator_oferta: fo ? numBR(fo) : null, expoente_area: v('a_exp') ? numBR(v('a_exp')) : null, indices: chk('a_idx'), variaveis: chk('a_vars'), dependente: v('a_dep'),
+      fonte: r.fonte, data: r.data, foto: !!r.foto, vistoriado: !!r.vistoriado, excluir: !!r.excluir, lat: r.lat ? numBR(r.lat) : null, lon: r.lon ? numBR(r.lon) : null,
+      atributos: Object.fromEntries(Object.entries(r.atributos || {}).filter(([k]) => AVD.attrs.includes(k)).map(([k, x]) => [k, numBR(x)])) })),
+    fator_oferta: v('a_fo') ? numBR(v('a_fo')) : null, expoente_area: v('a_exp') ? numBR(v('a_exp')) : null, indices: chk('a_idx'), variaveis: chk('a_vars'), dependente: v('a_dep'),
     evolutivo: { valor_terreno: numBR(v('e_vt')), area_equivalente: numBR(v('e_aeq')), custo_unitario: numBR(v('e_cub')), fonte_custo: v('e_fonte'), bdi: numBR(v('e_bdi')), idade: numBR(v('e_id')), vida_util: numBR(v('e_vu')), valor_residual: numBR(v('e_res')), estado: v('e_est'), fator_comercializacao: numBR(v('e_fc')) },
     renda: { renda_mensal: numBR(v('r_rm')), vacancia_pct: numBR(v('r_vac')), despesas_pct: numBR(v('r_desp')), taxa_anual: numBR(v('r_tx')), fonte_taxa: v('r_fonte') },
-    grau_caracterizacao: +v('a_g1'), grau_fundamentacao_declarado: v('a_gd') ? +v('a_gd') : null, art: v('a_art'), diagnostico: v('a_diag'),
-    ressalvas: v('a_ress') ? v('a_ress').split(/\n/).map(x => x.trim()).filter(Boolean) : null,
+    grau_caracterizacao: +v('a_g1'), grau_fundamentacao_declarado: v('a_gd') ? +v('a_gd') : null, art: v('a_art'), ressalvas: ress.length ? ress : null,
     valor_adotado: v('a_adot') ? numBR(v('a_adot')) : null, justificativa_arbitrio: v('a_just'), arredondar: $('a_arr').checked,
+    fotos_legendas: AVD.fotos.map(f => f.leg), anexos_titulos: AVD.anexos.map(a => a.tit),
     responsavel: { ...rtExtra(), nome: v('a_rtn'), titulo: v('a_rtt'), registro: v('a_rtr'), cnai: v('a_cnai'), curriculo: v('a_cv') } };
-  if (pub === 'perito') cfg.pericia = { processo: v('p_proc'), juizo: v('p_juizo'), comarca: v('p_com'), partes: v('p_partes'), objeto: v('p_obj'),
-    quesitos: v('p_q').split(/\n/).filter(l => l.trim()).map(l => { const p = l.split('|').map(x => x.trim()); return p.length >= 3 ? { parte: p[0], q: p[1], r: p.slice(2).join(' | ') } : { q: l.trim() }; }) };
+  if (pub === 'perito') cfg.pericia = { processo: v('q_proc'), juizo: v('q_juizo'), comarca: v('q_com'), partes: v('q_partes'), objeto: v('q_obj'), historico: v('q_hist'),
+    quesitos: AVD.quesitos.filter(q => (q.q || '').trim()) };
   return cfg;
 }
 const GR = { 0: 'sem enquadramento', 1: 'I', 2: 'II', 3: 'III' };
 function resumoAval(j) {
   const r = j.resultado; if (!r) return '';
   const R = x => x.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  return `<b style="font-size:16px">Valor: ${R(r.valor_final)}</b><br>Valor central ${R(r.valor_central)} · campo de arbítrio ${R(r.campo_min)} a ${R(r.campo_max)}`
-    + (r.grau_fundamentacao || r.pontos ? `<br>Fundamentação: ${r.grau_fundamentacao ? 'grau ' + GR[r.grau_fundamentacao] : 'sem enquadramento'}${r.pontos ? ' (' + r.pontos + ' pontos)' : ''}` : '<br>Fundamentação: a declarar pelo responsável')
-    + (r.grau_precisao !== undefined && r.amplitude !== undefined ? ` · Precisão: grau ${GR[r.grau_precisao]} (amplitude ${(r.amplitude * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} %)` : '')
+  return `<b style="font-size:18px">Valor de mercado: ${R(r.valor_final)}</b><br>Valor central ${R(r.valor_central)} · campo de arbítrio ${R(r.campo_min)} a ${R(r.campo_max)}`
+    + (pubAtual() === 'corretor' ? '' : (r.grau_fundamentacao || r.pontos ? `<br>Fundamentação: ${r.grau_fundamentacao ? 'grau ' + GR[r.grau_fundamentacao] : 'sem enquadramento'}${r.pontos ? ' (' + r.pontos + ' pontos)' : ''}` : '<br>Fundamentação: a declarar pelo responsável')
+    + (r.grau_precisao !== undefined && r.amplitude !== undefined ? ` · Precisão: grau ${GR[r.grau_precisao]} (amplitude ${(r.amplitude * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} %)` : ''))
     + (r.r2 !== undefined ? `<br>R² ${r.r2.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} · n ${r.n} · k ${r.k}` : '');
 }
 const li = a => (a || []).map(x => `<li>${escH(x)}</li>`).join('');
-$('a_calc').onclick = async () => {
-  $('a_err').textContent = ''; $('a_res').innerHTML = 'calculando…';
+async function calcularAval() {
+  $('a_res').innerHTML = 'calculando…';
   const fd = new FormData(); fd.append('config', JSON.stringify(avalCfg()));
   try { const r = await fetch(API + '/api/avaliacao/calcular', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r)); const j = await r.json();
     $('a_res').innerHTML = resumoAval(j) + (j.erros.length ? `<ul class="lista" style="color:#c40000">${li(j.erros)}</ul>` : '') + `<ul class="lista">${li(j.avisos)}${li(j.pendencias)}${li(j.conferencias)}</ul>`;
-  } catch (e) { $('a_res').innerHTML = ''; $('a_err').textContent = e.message; } };
+  } catch (e) { $('a_res').innerHTML = `<span style="color:#c40000">${escH(e.message)}</span>`; } }
+$('a_calc').onclick = calcularAval;
 $('a_gerar').onclick = async () => {
-  $('a_err').textContent = ''; $('a_gerar').disabled = true; $('a_info').textContent = 'gerando o documento…';
+  $('a_err').textContent = ''; $('a_gerar').disabled = true; $('a_gerar').textContent = 'Gerando…';
   const fd = new FormData(); fd.append('config', JSON.stringify(avalCfg()));
+  AVD.fotos.forEach(f => fd.append('fotos', f.blob, f.nome)); AVD.anexos.forEach(a => fd.append('anexos', a.arq, a.arq.name));
   try { const r = await fetch(API + '/api/avaliacao/gerar', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r)); const j = await r.json();
-    if (!j.job) { $('a_res').innerHTML = `<ul class="lista" style="color:#c40000">${li(j.erros)}</ul>`; throw new Error('Corrija os erros acima.'); }
+    if (!j.job) throw new Error((j.erros || []).join(' ') || 'Corrija os dados.');
     mostrarAval(j);
   } catch (e) { $('a_err').textContent = e.message; }
-  $('a_gerar').disabled = false; $('a_info').textContent = ''; };
+  $('a_gerar').disabled = false; $('a_gerar').textContent = 'Gerar documento'; };
 function mostrarAval(j) {
   job = j.job; $('resultado').style.display = 'block'; $('imgPrevia').style.display = ''; $('downLinha').style.display = 'none';
   $('imgPrevia').src = API + j.previa + '?t=' + Date.now();
@@ -1344,7 +1609,9 @@ function mostrarAval(j) {
   $('resultado').scrollIntoView({ behavior: 'smooth' });
 }
 $('btnLaudoPdf2').onclick = () => baixar('laudo_pdf'); $('btnLaudoDoc2').onclick = () => baixar('laudo_docx');
-window.avalPronto = true; ajustarAval();
+document.querySelectorAll('#fluxoAval .chips[data-ops]').forEach(d => { if (d.id !== 'chTipoImovel') chips(d); });
+escolhas(); montarCar();
+window.avalPronto = true; ajustarAval(); irPasso(0);
 
 // ---------------- cadastro do profissional (salvo no navegador): RT, contato e logomarca
 let CAD = {};

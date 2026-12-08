@@ -57,7 +57,7 @@ from motor import memorial, conferencia         # noqa: E402
 from motor import locacao, locacao_pdf, kml      # noqa: E402
 from motor import sigef                          # noqa: E402
 from motor import matricula as mat               # noqa: E402
-from motor import avaliacao as aval, laudo_avaliacao, avaliacao_web   # noqa: E402
+from motor import avaliacao as aval, laudo_avaliacao, avaliacao_web, croqui as croq   # noqa: E402
 from motor.rural import PranchaRural             # noqa: E402
 from motor.cadastral import PranchaCadastral, FIN as CAD_FIN   # noqa: E402
 from motor.parcelamento import Parcelamento       # noqa: E402
@@ -1229,8 +1229,37 @@ async def avaliacao_calcular(config: str = Form(...)):
     return {'ok': not rel['erros'], 'resultado': _resumo_aval(r), **rel}
 
 
+async def _salvar_midia(arqs, pasta, prefixo, limite_n, limite_mb, aceitos):
+    out = []
+    for i, a in enumerate((arqs or [])[:limite_n]):
+        ext_ = os.path.splitext(a.filename or '')[1].lower()
+        if ext_ not in aceitos:
+            raise HTTPException(400, f'{a.filename}: formato não aceito ({", ".join(sorted(aceitos))}).')
+        dados = await a.read()
+        if len(dados) > limite_mb * 1048576:
+            raise HTTPException(413, f'{a.filename}: acima de {limite_mb} MB.')
+        cam = os.path.join(pasta, f'{prefixo}_{i + 1:02d}{ext_}')
+        open(cam, 'wb').write(dados)
+        if ext_ != '.pdf':                                  # foto: corrige a rotação do celular e reduz
+            try:
+                from PIL import Image as PI, ImageOps
+                with PI.open(cam) as im:
+                    im = ImageOps.exif_transpose(im).convert('RGB')
+                    im.thumbnail((1800, 1800))
+                    cam2 = os.path.splitext(cam)[0] + '.jpg'
+                    im.save(cam2, quality=85)
+                if cam2 != cam:
+                    os.remove(cam)
+                cam = cam2
+            except Exception:                               # noqa: BLE001
+                raise HTTPException(400, f'{a.filename}: imagem inválida.')
+        out.append(cam)
+    return out
+
+
 @app.post('/api/avaliacao/gerar')
-async def avaliacao_gerar(config: str = Form(...)):
+async def avaliacao_gerar(config: str = Form(...), fotos: list[UploadFile] | None = File(None),
+                          anexos: list[UploadFile] | None = File(None)):
     cfg = _cfg_aval(config)
     if not _rt_ok(cfg):
         raise HTTPException(400, RT_MSG)
@@ -1238,17 +1267,34 @@ async def avaliacao_gerar(config: str = Form(...)):
     job = uuid.uuid4().hex
     pasta = os.path.join(JOBS, job)
     os.makedirs(os.path.join(pasta, 'saida'))
+    os.makedirs(os.path.join(pasta, 'midia'))
     open(os.path.join(pasta, 'tipo.txt'), 'w').write('avaliacao')
     _logo_rt(cfg, pasta)
     rtc = cfg.get('responsavel') or {}
     if rtc.get('logo_arquivo'):
         cfg['_logo_rt'] = os.path.join(pasta, rtc['logo_arquivo'])
+    try:
+        fs = await _salvar_midia(fotos, os.path.join(pasta, 'midia'), 'foto', 24, 15, {'.jpg', '.jpeg', '.png', '.webp', '.heic'})
+        ax = await _salvar_midia(anexos, os.path.join(pasta, 'midia'), 'anexo', 6, 25, {'.pdf', '.jpg', '.jpeg', '.png'})
+    except HTTPException:
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise
+    legs = cfg.get('fotos_legendas') or []
+    cfg['_fotos'] = [(c, str(legs[i]) if i < len(legs) and legs[i] else '') for i, c in enumerate(fs)]
+    tits = cfg.get('anexos_titulos') or []
+    cfg['_anexos'] = [(c, str(tits[i]) if i < len(tits) and tits[i] else f'Documento {i + 1}') for i, c in enumerate(ax)]
 
     def _fazer():
         r, rel = aval.calcular(cfg)
         if r is None:
             return None, rel
-        json.dump({k: v for k, v in cfg.items() if k != '_logo_rt'}, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
+        try:
+            cfg['_croquis'] = croq.croquis_laudo(cfg, os.path.join(pasta, 'midia'))
+        except Exception as e:                              # noqa: BLE001
+            rel['avisos'].append(f'Croqui de localização não gerado: {e}')
+        if not (cfg.get('imovel') or {}).get('lat'):
+            rel['pendencias'].append('Marque o ponto do imóvel (GPS ou mapa) para sair o croqui de localização.')
+        json.dump({k: v for k, v in cfg.items() if not k.startswith('_')}, open(os.path.join(pasta, 'config.json'), 'w'), ensure_ascii=False, indent=1)
         pdf, docx, pend = laudo_avaliacao.gerar(cfg, r, rel, os.path.join(pasta, 'saida'))
         if pend:
             rel['pendencias'].append('Há campos [A PREENCHER] no documento (em vermelho na prévia).')
