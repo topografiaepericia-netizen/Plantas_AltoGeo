@@ -74,6 +74,7 @@ class PranchaGeral(PranchaCadastral):
                 if borda.distance(Point(a)) < TOL and borda.distance(Point(b)) < TOL and borda.buffer(TOL).contains(seg):
                     continue
                 F.line(F.mm(*a), F.mm(*b), 'DIVISA_EXTINTA' if modo == 'unificacao' else 'DIVISA_LOTES')
+                F.hard.append(LineString([F.mm(*a), F.mm(*b)]))   # medida e nomes não cruzam a divisa interna
         vg = [(v['E'], v['N']) for v in self.V]
         feitos = set()
         for p in self.partes:                                 # vértices das divisas internas (que não são vértices do perímetro)
@@ -83,7 +84,7 @@ class PranchaGeral(PranchaCadastral):
                     continue
                 feitos.add(k)
                 F.circle(F.mm(*q), 0.6, 'VERTICES', fill=(255, 255, 255))
-                F.ocupar(Point(F.mm(*q)).buffer(0.9))
+                F.ocupar(Point(F.mm(*q)).buffer(2.0))
         for p in self.partes:                                 # rótulo da parte no centro (nome + área)
             pm = Polygon(F.mmv(p['coords']))
             c = pm.representative_point()

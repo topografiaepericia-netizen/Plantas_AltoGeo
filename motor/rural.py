@@ -352,8 +352,8 @@ class PranchaRural(Prancha):
                 for dist in ((h + 0.9, h + 1.5, h + 2.3) if not obliqua else tuple(np.arange(2.0, 9.0 if seg >= 6.0 else 13.0, 0.5))):
                     c = M + nr * sg * dist
                     c1, c2 = c + up * (h * 0.75), c - up * (h * 0.75)
-                    g1 = F.caixa(c1[0], c1[1], t1, h, rot, 'MC', True, 0.2)
-                    g2 = F.caixa(c2[0], c2[1], t2, h, rot, 'MC', True, 0.2)
+                    g1 = F.caixa(c1[0], c1[1], t1, h, rot, 'MC', True, 0.35)
+                    g2 = F.caixa(c2[0], c2[1], t2, h, rot, 'MC', True, 0.35)
                     ctr = Point(*c)
                     if F.livre(g1, self.WIN_IN) and F.livre(g2, self.WIN_IN) and not g1.intersects(g2.buffer(-0.15)) and \
                             all(ctr.distance(o) > ctr.distance(meu) for o in outros):
@@ -412,7 +412,7 @@ class PranchaRural(Prancha):
                         gs = []
                         for k, (s_, h_, b_) in enumerate(linhas_txt):
                             cc = M + nr * (off + ((nl - 1 - k) if fora_em_cima else k) * (hn + 0.8))
-                            gs.append((cc, s_, h_, b_, F.caixa(cc[0], cc[1], s_, h_, rot, 'MC', b_)))
+                            gs.append((cc, s_, h_, b_, F.caixa(cc[0], cc[1], s_, h_, rot, 'MC', b_, 0.9)))   # folga maior: nome nunca encosta na medida
                         if all(F.livre(g, self.WIN_IN) and not g.intersects(self.LOTm) for *_, g in gs):
                             for cc, s_, h_, b_, g in gs:
                                 pend = AP in s_

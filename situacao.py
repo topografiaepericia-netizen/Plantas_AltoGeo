@@ -197,7 +197,7 @@ def montar_painel(img_rgb, geo, vertices, saida, largura_m=None, proporcao=2.0, 
         _texto_girado(img, esquina['texto'], *(meio + n), ang, int(tam * 0.75))
         _texto_girado(img, 'ESQUINA', *(np.array(pe) - n * 1.1), ang, int(tam * 0.7))   # do outro lado da linha
     # NQ (o recorte já está alinhado à quadrícula: norte para cima)
-    x, y = W - tam * 1.6, tam * 1.2
+    x, y = W - tam * 3.0, tam * 2.0                       # afastada do canto e do topo
     dr.polygon([(x, y), (x - tam * 0.45, y + tam * 1.4), (x + tam * 0.45, y + tam * 1.4)], fill=(255, 255, 255), outline=(25, 25, 25))
     _texto_girado(img, 'NQ', x, y + tam * 2.1, 0, int(tam * 0.7))
     img.save(saida)

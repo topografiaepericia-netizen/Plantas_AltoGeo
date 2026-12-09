@@ -8,10 +8,12 @@ Mesmo layout aprovado da planta rural (planta, tabela analítica, assinaturas do
 à esquerda; situação, confrontações, quadro de áreas e carimbo à direita), começando em A3.
 Coordenadas, azimutes, distâncias e área no plano UTM – iguais na planta, na tabela e no memorial.
 """
+import re
+from shapely.geometry import LineString
 from motor import calc
 from motor.planialt import leitor
 from motor.calc import fa
-from motor.planialt import AP, RED, _cabe, _quadro, linha_media, val
+from motor.planialt import AP, RED, _cabe, _quadro, _quebra, linha_media, val
 from motor.rural import PranchaRural
 from motor.folha import tw
 
@@ -110,13 +112,19 @@ class PranchaCadastral(PranchaRural):
 
     # ================================================================== desenho
     def _desenhar_via(self):
+        """linhas da via recortadas na janela da planta (nada sai da moldura) e marcadas como linhas que texto não cruza"""
+        from motor.planialt import _clip
         F = self.F
         for k, lay in (('alinhamento', 'ALINHAMENTO_PREDIAL'), ('alinhamento_oposto', 'ALINHAMENTO_PREDIAL'),
                        ('meio_fio', 'MEIO_FIO'), ('meio_fio_oposto', 'MEIO_FIO')):
             if k in self.via:
-                F.pline(F.mmv(self.via[k]), lay)
+                for seg in _clip(F.mmv(self.via[k]), self.WIN):
+                    F.pline(seg, lay)
+                    F.hard.append(LineString(seg))
         if self.eixo:
-            F.pline(F.mmv(self.eixo), 'EIXO_VIA')
+            for seg in _clip(F.mmv(self.eixo), self.WIN):
+                F.pline(seg, 'EIXO_VIA')
+                F.hard.append(LineString(seg))
 
     def _txt_medida(self, l):
         return f"{fa(l['dist'])} m – Az {calc.dms(l['az'])}"
@@ -145,9 +153,17 @@ class PranchaCadastral(PranchaRural):
             x = TB[0]
             for (name, w), s in zip(cols, vals):
                 F.rect(x, yy - rh, x + w, yy)
-                if name == 'Confrontante':
-                    s = _cabe(s, hs, w - 2)
-                    F.text(x + 1.2, yy - rh / 2, s, hs, 'PRANCHA_PENDENCIAS' if AP in s else 'PRANCHA_TEXTO', rgb=RED if AP in s else None)
+                if name == 'Confrontante':                 # nome inteiro: quebra em duas linhas (letra menor) em vez de cortar
+                    lay_, cor_ = ('PRANCHA_PENDENCIAS', RED) if AP in s else ('PRANCHA_TEXTO', None)
+                    if tw(s, hs) <= w - 2:
+                        F.text(x + 1.2, yy - rh / 2, s, hs, lay_, rgb=cor_)
+                    else:
+                        h2 = 1.2
+                        ls_ = _quebra(s, h2, w - 2)
+                        if len(ls_) > 2:
+                            ls_ = [ls_[0], _cabe(' '.join(ls_[1:]), h2, w - 2)]
+                        for k_, t_ in enumerate(ls_):
+                            F.text(x + 1.2, yy - rh / 2 + (0.8 - 1.6 * k_) * (len(ls_) > 1), t_, h2, lay_, rgb=cor_)
                 else:
                     F.text(x + w / 2, yy - rh / 2, s, hs, al='MC')
                     if tw(s, hs) > w - 0.8:
@@ -173,7 +189,8 @@ class PranchaCadastral(PranchaRural):
         if fin == 'usucapiao':
             n.append('Planta assinada pelo responsável técnico, pelo(a) requerente e pelos confinantes (Lei 6.015/73, art. 216-A, II).')
         n += c.get('notas_extra', [])
-        n.append('Peça técnica conforme ' + c.get('normas', 'ABNT NBR 13.133 e NBR 17.047.'))
+        nm = re.sub(r'^\s*(conforme|de acordo com)\s+', '', c.get('normas', 'ABNT NBR 13.133 e NBR 17.047.'), flags=re.I)
+        n.append('Peça técnica conforme ' + nm)
         return n
 
     def _convencoes_rural(self, VB):

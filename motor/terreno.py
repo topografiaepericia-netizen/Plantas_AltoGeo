@@ -43,6 +43,10 @@ def _rotulo_classe(a, b):
 # ====================================================================== declividade
 class PranchaDeclividade(PranchaCadastral):
 
+    def montar(self):
+        super().montar()
+        _fundo_branco_textos(self)
+
     def carregar(self):
         super().carregar()
         c = self.cfg
@@ -184,6 +188,10 @@ class PranchaDeclividade(PranchaCadastral):
 class PranchaVolumetria(PranchaCadastral):
     """cfg: plataforma_cota (m), plataforma (pontos; padrão = perímetro), talude_corte (H/V, ex. 1.0 = 1V:1H),
     talude_aterro (H/V, ex. 1.5), malha (m, padrão 0,25), estaca (m, padrão 5), empolamento/contracao (fatores, opcionais)"""
+
+    def montar(self):
+        super().montar()
+        _fundo_branco_textos(self)
 
     def carregar(self):
         super().carregar()
@@ -375,3 +383,10 @@ class PranchaVolumetria(PranchaCadastral):
         n += c.get('notas_extra', [])
         n.append('Peça técnica conforme ' + c.get('normas', 'ABNT NBR 13.133.'))
         return n
+
+def _fundo_branco_textos(pr):
+    """mapa colorido (declividade/volumetria): textos da planta com fundo branco para não ficarem sobre a cor"""
+    for p in pr.F.prims:
+        if p['t'] == 'tx' and p['lay'] in ('TEXTO_MEDIDAS', 'TEXTO_AZIMUTE', 'TEXTO_CONFRONTANTES', 'TEXTO_VERTICES', 'VIA_TEXTO',
+                                           'TEXTO_AREA', 'TEXTO_LOTES'):
+            p['mask'] = True

@@ -266,12 +266,19 @@ class Prancha:
         gtxt = f"{'−' if gam < 0 else ''}{gs // 3600}°{gs % 3600 // 60:02d}'{gs % 60:02d}\""
         t1, t2 = 'Norte da Quadrícula UTM', f'Conv. meridiana γ = {gtxt}'
         wt = max(tw(t1, 1.5), tw(t2, 1.5))
-        for cx, cy in ((FR[2] - 6 - wt / 2, FR[3] - 22), (FR[0] + 6 + wt / 2, FR[3] - 22),
-                       (FR[2] - 6 - wt / 2, FR[1] + self.BAND + 12), (FR[0] + 6 + wt / 2, FR[1] + self.BAND + 12)):
-            g = box(cx - wt / 2 - 1, cy - 8, cx + wt / 2 + 1, cy + 20)
-            if F.livre(g, self.WIN_IN) and not g.intersects(self.LOTm):
+        mx, my = 12.0, 10.0                                   # afastada da moldura: nunca colada no topo nem no canto
+        topo, base = FR[3] - my - 20, FR[1] + self.BAND + my + 8
+        dx = (FR[2] - FR[0]) / 4
+        cands = [(FR[2] - mx - wt / 2, topo), (FR[2] - mx - wt / 2 - dx * 0.5, topo), (FR[0] + mx + wt / 2, topo),
+                 (FR[2] - mx - wt / 2, topo - 25), (FR[0] + mx + wt / 2, topo - 25),
+                 (FR[2] - mx - wt / 2, base), (FR[0] + mx + wt / 2, base), (FR[2] - mx - wt / 2 - dx, topo)]
+        for cx, cy in cands:
+            g = box(cx - wt / 2 - 1.5, cy - 8, cx + wt / 2 + 1.5, cy + 20)
+            if F.livre(g, self.WIN_IN) and not g.intersects(self.LOTm.buffer(3)):
                 break
         else:
+            cx, cy = cands[0]
+            g = box(cx - wt / 2 - 1.5, cy - 8, cx + wt / 2 + 1.5, cy + 20)
             self.rel['erros'].append('Sem espaço livre para a seta NQ.')
         F.hatch([[(cx, cy + 13), (cx - 3, cy), (cx, cy + 3)]], 'NORTE', (0, 0, 0))
         F.pline([(cx, cy + 13), (cx + 3, cy), (cx, cy + 3), (cx, cy + 13)], 'NORTE')
@@ -630,7 +637,7 @@ class Prancha:
         def ao_longo(s, h, off, bold=False, lay='VIA_TEXTO'):
             for sh in (0, -12, 12, -20, 20, -28, 28, -36, 36, -44, 44, -52, 52):
                 cc = M + self.u * sh + self.nrm * off
-                g = F.caixa(cc[0], cc[1], s, h, rot, 'MC', bold)
+                g = F.caixa(cc[0], cc[1], s, h, rot, 'MC', bold, 0.5)
                 if F.livre(g, self.WIN_IN):
                     F.text(cc[0], cc[1], s, h, lay, rot=rot, al='MC', bold=bold)
                     return True
@@ -712,7 +719,7 @@ class Prancha:
                     gs = []
                     for k, s in enumerate(linhas):
                         cc = M + nr * (off + k * 2.4) + d * sh
-                        gs.append((cc, s, F.caixa(cc[0], cc[1], s, 1.6, rot, 'MC')))
+                        gs.append((cc, s, F.caixa(cc[0], cc[1], s, 1.6, rot, 'MC', False, 0.6)))
                     if all(F.livre(g, self.WIN_IN) for *_, g in gs):
                         for cc, s, g in gs:
                             col = RED if s == AP else None
@@ -802,18 +809,19 @@ class Prancha:
     # ---------------------------------------------------------------- faixa de título e escala gráfica
     def _faixa_titulo(self):
         F, c, FR = self.F, self.cfg, self.FR
-        F.text(FR[0] + 4, FR[1] + 12, c.get('titulo', 'PLANTA PLANIALTIMÉTRICA CADASTRAL GEORREFERENCIADA'), 3.0, 'PRANCHA_TITULOS', bold=True)
-        F.text(FR[0] + 4, FR[1] + 5, val(c, 'local_linha'), 1.8, rgb=RED if c.get('local_linha') is None else None)
+        B = self.BAND                                         # textos sempre dentro da faixa, sem encostar nas linhas
+        F.text(FR[0] + 4, FR[1] + B - 4.6, c.get('titulo', 'PLANTA PLANIALTIMÉTRICA CADASTRAL GEORREFERENCIADA'), 3.0, 'PRANCHA_TITULOS', bold=True)
+        F.text(FR[0] + 4, FR[1] + min(4.6, B * 0.33), val(c, 'local_linha'), 1.8, rgb=RED if c.get('local_linha') is None else None)
         passo_m = {100: 1, 200: 2, 250: 3, 500: 5, 750: 10, 1000: 10, 1500: 20, 2000: 20, 2500: 25, 5000: 50,
                    7500: 100, 10000: 100, 15000: 200, 20000: 250}[self.esc]
         L = passo_m / self.SC
-        gx, gy = FR[0] + 192, FR[1] + 5.0
+        gx, gy = FR[0] + 192, FR[1] + min(4.2, self.BAND * 0.3)
         if gx + 4 * L + 5 > FR[2]:                       # quadro da planta mais estreito: escala encostada à direita
             gx = FR[2] - 4 * L - 8
             fim_tit = FR[0] + 4 + max(tw(c.get('titulo', ''), 3.0, True), tw(str(c.get('local_linha') or ''), 1.8))
             if gx < fim_tit + 4:
                 self.rel['erros'].append('Título encosta na escala gráfica.')
-        F.text(gx, FR[1] + 12.5, f'ESCALA 1:{self.esc}', 2.6, 'PRANCHA_TITULOS', bold=True)
+        F.text(gx, FR[1] + self.BAND - 4.6, f'ESCALA 1:{self.esc}', 2.6, 'PRANCHA_TITULOS', bold=True)
         for k in range(4):
             x0 = gx + k * L
             if k % 2 == 0:
@@ -1128,7 +1136,22 @@ class Prancha:
                 if gi.intersects(gj) and gi.intersection(gj).area > 0.05:
                     sob += 1
                     self.rel['erros'].append(f'Textos sobrepostos: "{pi_["s"][:30]}" × "{pj["s"][:30]}"')
-        self.rel['conferencias'].append(f'Conferência de layout: {len(txt)} textos, {sob} sobreposições')
+        # linhas: nada pode sair da moldura (exceto a borda da folha)
+        fora = sum(1 for p in F.prims if p['t'] == 'pl' and p['lay'] != 'PRANCHA_LINHAS'
+                   and not moldura.buffer(0.05).contains(LineString(p['pts']) if len(p['pts']) > 1 else Point(p['pts'][0])))
+        if fora:
+            self.rel['erros'].append(f'{fora} linha(s) saindo da moldura.')
+        # textos da planta sobre linhas de via/perímetro (linhas que texto não pode cruzar)
+        cruz = []
+        for p_, g_ in txt:
+            if p_.get('mask') or p_['lay'] in ('PRANCHA_TEXTO', 'PRANCHA_TITULOS', 'ESCALA_GRAFICA') or not self.WIN.contains(g_.centroid):
+                continue
+            if any(g_.buffer(-0.15).intersects(l) for l in F.hard):
+                cruz.append(p_['s'][:30])
+        if cruz:
+            self.rel['avisos'].append('Texto encostando em linha: ' + '; '.join(cruz[:6]) + ('…' if len(cruz) > 6 else ''))
+        self.rel['conferencias'].append(f'Conferência de layout: {len(txt)} textos, {sob} sobreposições, {len(cruz)} textos sobre linhas, '
+                                        f'{fora} linhas fora da moldura')
         npend = sum(1 for p in F.prims if p['t'] == 'tx' and AP in p['s'])
         if npend:
             self.rel['pendencias'].append(f'{npend} campo(s) [A PREENCHER] na prancha.')
