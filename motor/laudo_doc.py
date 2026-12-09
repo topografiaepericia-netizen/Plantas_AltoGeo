@@ -234,9 +234,8 @@ def _pdf_elems(E, S, LW, colors, Paragraph, Table, TableStyle, Image, Spacer, Ke
             else:
                 out += [tb, Spacer(1, 8)]
         elif t == 'tabela':
-            cab, lin, larg = e[1], e[2], e[3]
-            tot = sum(larg)
-            cw = [LW * x / tot for x in larg]
+            cab, lin = e[1], e[2]
+            cw = larguras(cab, lin, LW, S['cel'].fontName, S['celb'].fontName, S['cel'].fontSize)
             data = [[Paragraph(_esc(c), S['celb']) for c in cab]] + [[Paragraph(_esc(c), S['cel']) for c in l] for l in lin]
             tb = Table(data, colWidths=cw, repeatRows=1)
             sty = [('BACKGROUND', (0, 0), (-1, 0), C2), ('GRID', (0, 0), (-1, -1), 0.35, colors.HexColor('#C9CED6')),
@@ -270,7 +269,10 @@ def _pdf_elems(E, S, LW, colors, Paragraph, Table, TableStyle, Image, Spacer, Ke
             tb.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('ALIGN', (0, 0), (-1, -1), 'CENTER'), ('BOTTOMPADDING', (0, 0), (-1, -1), 10)]))
             out += [tb, Spacer(1, 6)]
         elif t == 'assin':
-            bloco = [Spacer(1, 2.4 * cm), Table([['']], colWidths=[9 * cm], rowHeights=[1], style=[('LINEABOVE', (0, 0), (-1, 0), 0.8, colors.black)])]
+            antes = []                                   # o fecho (local e data) não fica longe da assinatura
+            while out and len(antes) < 2 and isinstance(out[-1], (Paragraph, KeepTogether)):
+                antes.insert(0, out.pop())
+            bloco = antes + [Spacer(1, 2.4 * cm), Table([['']], colWidths=[9 * cm], rowHeights=[1], style=[('LINEABOVE', (0, 0), (-1, 0), 0.8, colors.black)])]
             bloco += [Paragraph(_esc(x), S['ass']) for x in e[1]]
             out.append(KeepTogether(bloco))
         elif t == 'quebra':
@@ -287,6 +289,31 @@ def _pdf_elems(E, S, LW, colors, Paragraph, Table, TableStyle, Image, Spacer, Ke
             pend = []
     out += pend
     return out
+
+
+def larguras(cab, lin, LW, fn='Helvetica', fb='Helvetica-Bold', tam=8, pesos=None):
+    """larguras das colunas pelo conteúdo: nenhuma palavra quebrada no meio; sobra repartida pelo texto mais longo"""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    pad = 15                                           # 6 + 6 de recuo da célula + folga
+    n = len(cab)
+    minimo, natural = [], []
+    for j in range(n):
+        col = [str(l[j]) for l in lin if j < len(l)]
+        pal = [w for t in col for w in str(t).split()] + str(cab[j]).split()
+        mn = max([stringWidth(w, fb if w in str(cab[j]).split() else fn, tam) for w in pal] or [10]) + pad
+        nt = max([stringWidth(t, fn, tam) for t in col] + [stringWidth(str(cab[j]), fb, tam)]) + pad
+        minimo.append(mn)
+        natural.append(max(nt, mn))
+    if sum(natural) <= LW:
+        k = LW / sum(natural)
+        return [x * k for x in natural]
+    if sum(minimo) >= LW:
+        k = LW / sum(minimo)
+        return [x * k for x in minimo]
+    sobra = LW - sum(minimo)
+    extra = [nt - mn for nt, mn in zip(natural, minimo)]
+    te = sum(extra) or 1
+    return [mn + sobra * e / te for mn, e in zip(minimo, extra)]
 
 
 def ParagraphStyle_like(base):
@@ -389,6 +416,21 @@ def docx(E, caminho, capa, rodape_txt, cabecalho_txt, anexos=()):
         r2 = p.add_run(); r2._r.append(t)
         r3 = p.add_run(); r3._r.append(e)
 
+    def margens(tb, cm_v=0.08, cm_h=0.15):
+        tblPr = tb._tbl.tblPr
+        m = OxmlElement('w:tblCellMar')
+        for lado, v in (('top', cm_v), ('bottom', cm_v), ('left', cm_h), ('right', cm_h)):
+            e = OxmlElement(f'w:{lado}'); e.set(qn('w:w'), str(int(v * 567))); e.set(qn('w:type'), 'dxa'); m.append(e)
+        tblPr.append(m)
+
+    def fixar_larguras(tb, cms):
+        tb.autofit = False
+        for i, col in enumerate(tb.columns):
+            col.width = Cm(cms[i])
+        for row in tb.rows:
+            for i, cel in enumerate(row.cells):
+                cel.width = Cm(cms[i])
+
     def sombra(cel, hexcor):
         tcPr = cel._tc.get_or_add_tcPr()
         sh = OxmlElement('w:shd'); sh.set(qn('w:val'), 'clear'); sh.set(qn('w:color'), 'auto'); sh.set(qn('w:fill'), hexcor)
@@ -426,7 +468,8 @@ def docx(E, caminho, capa, rodape_txt, cabecalho_txt, anexos=()):
             c = tb.add_row().cells
             run(c[0].paragraphs[0], r, bold=True, size=9.5)
             run(c[1].paragraphs[0], v, size=9.5)
-            c[0].width, c[1].width = Cm(4.5), Cm(11)
+        fixar_larguras(tb, [4.5, 11])
+        margens(tb)
     p = d.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_before = Pt(18)
     run(p, capa.get('local_data', ''), size=11)
@@ -440,7 +483,8 @@ def docx(E, caminho, capa, rodape_txt, cabecalho_txt, anexos=()):
             run(c[0].paragraphs[0], r, bold=True, size=9.2)
             run(c[1].paragraphs[0], v, size=9.2)
             sombra(c[0], 'F3F4F6')
-            c[0].width, c[1].width = Cm(LW * .36), Cm(LW * .64)
+        fixar_larguras(tb, [LW * .36, LW * .64])
+        margens(tb)
         d.add_paragraph()
 
     resumo = [e for e in E if e[0] == 'resumo']
@@ -474,7 +518,8 @@ def docx(E, caminho, capa, rodape_txt, cabecalho_txt, anexos=()):
         elif t == 'ficha':
             ficha(e[1])
         elif t == 'tabela':
-            cab, lin, larg = e[1], e[2], e[3]
+            cab, lin = e[1], e[2]
+            larg = larguras(cab, lin, LW * 28.35, tam=8)
             tot = sum(larg)
             tb = d.add_table(rows=1, cols=len(cab)); tb.style = 'Table Grid'; tb.autofit = False
             for i, cx in enumerate(cab):
@@ -484,12 +529,12 @@ def docx(E, caminho, capa, rodape_txt, cabecalho_txt, anexos=()):
                 cs = tb.add_row().cells
                 for i, cx in enumerate(l):
                     run(cs[i].paragraphs[0], cx, size=8)
-            for row in tb.rows:
-                for i, cel in enumerate(row.cells):
-                    cel.width = Cm(LW * larg[i] / tot)
+            fixar_larguras(tb, [LW * x / tot for x in larg])
+            margens(tb, 0.05, 0.1)
             d.add_paragraph()
         elif t == 'img':
             p = d.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.keep_with_next = True
             p.add_run().add_picture(e[1], width=Cm(min(e[2], LW)))
             if len(e) > 3 and e[3]:
                 p = d.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -506,13 +551,17 @@ def docx(E, caminho, capa, rodape_txt, cabecalho_txt, anexos=()):
                 run(q, f'Foto {foto_n} – {leg}' if leg else f'Foto {foto_n}', size=8.5, italic=True, cor=(0x6B, 0x72, 0x80))
             d.add_paragraph()
         elif t == 'assin':
+            for pp in d.paragraphs[-3:]:                 # fecho, local e data seguem junto com a assinatura
+                pp.paragraph_format.keep_with_next = True
             for _ in range(3):
-                d.add_paragraph()
+                d.add_paragraph().paragraph_format.keep_with_next = True
             p = d.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.keep_with_next = True
             run(p, '_' * 45)
             for x in e[1]:
                 p = d.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 p.paragraph_format.space_after = Pt(0)
+                p.paragraph_format.keep_with_next = x != e[1][-1]
                 run(p, x, size=10)
         elif t == 'quebra':
             d.add_paragraph().add_run().add_break(WD_BREAK.PAGE)

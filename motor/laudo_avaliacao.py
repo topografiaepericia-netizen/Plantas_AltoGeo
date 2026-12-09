@@ -90,7 +90,7 @@ def _v(d, *ks):
 
 def _grafico(r, pasta):
     """gráfico de apoio: fatores → valores homogeneizados com média e IC; regressão → observado × estimado"""
-    fig, ax = plt.subplots(figsize=(7.2, 3.4), dpi=150)
+    fig, ax = plt.subplots(figsize=(7.2, 3.6), dpi=170)
     if r['metodo'] == 'fatores':
         ids = [l['id'] for l in r['linhas']]
         hv = [l['homog'] for l in r['linhas']]
@@ -113,10 +113,10 @@ def _grafico(r, pasta):
     ax.tick_params(labelsize=7)
     ax.grid(alpha=.3)
     if r['metodo'] == 'fatores':
-        ax.legend(fontsize=7)
+        ax.legend(fontsize=7, loc='upper center', bbox_to_anchor=(0.5, -0.24), ncol=2, frameon=False)
     fig.tight_layout()
     cam = os.path.join(pasta, 'grafico_avaliacao.png')
-    fig.savefig(cam)
+    fig.savefig(cam, bbox_inches='tight', pad_inches=0.08)
     plt.close(fig)
     return cam
 
