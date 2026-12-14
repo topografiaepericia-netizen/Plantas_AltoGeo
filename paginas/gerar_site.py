@@ -14,7 +14,7 @@ DOMINIO = 'https://geoprancha.com.br'
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SAIDA = os.path.join(AQUI, 'publico')
 DATA = '2026-12-14'
-APP = '/app?perfil=profissional'
+APP = '/app'                                       # entra pela tela 'Quem é você?'
 INICIO = os.path.join(AQUI, 'fonte', 'inicio.html')
 
 # ------------------------------------------------------------------ páginas

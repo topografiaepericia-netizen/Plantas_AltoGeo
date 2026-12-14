@@ -70,6 +70,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 #perfilTela button.perf:hover{border-color:var(--marca2);background:#f0faf5}
 #perfilTela button.perf b{display:block;font-size:18px;margin:8px 0 4px}#perfilTela button.perf span{font-size:13px;color:#555}
 #perfilTela .ic{font-size:40px}
+#perfilTela button.perf.ultimo{border-color:var(--marca2)}
 body.corretor main>*:not(#matBox):not(#corretorTopo):not(#fluxoAval):not(#resultado){display:none!important}
 body.corretor #fluxoAval{display:block!important}
 body.corretor .a_naoCor{display:none}
@@ -900,14 +901,15 @@ function aplicarPerfil(p) {
   if (p === 'corretor') { modo = 'aval'; $('a_pub').value = 'corretor'; if (window.avalPronto) ajustarAval(); }
   else if (typeof modo !== 'undefined' && modo === 'aval' && $('fluxoAval').style.display !== 'block') modo = 'planta';
   $('perfilTela').style.display = p ? 'none' : 'flex';
-  try { if (p) localStorage.setItem('geoprancha_perfil', p); else localStorage.removeItem('geoprancha_perfil'); } catch (e) {}
+  try { if (p) localStorage.setItem('geoprancha_perfil', p); } catch (e) {}
 }
 document.querySelectorAll('#perfilTela [data-perfil]').forEach(b => b.onclick = () => aplicarPerfil(b.dataset.perfil));
 document.querySelectorAll('[data-troca]').forEach(b => b.onclick = () => aplicarPerfil(null));
-(function () { let p = null; const q = new URLSearchParams(location.search).get('perfil');
-  try { p = localStorage.getItem('geoprancha_perfil'); } catch (e) {}
-  if (q === 'corretor' || q === 'profissional') p = q;
-  aplicarPerfil(p); })();
+(function () {   // ao entrar em /app aparece sempre o "Quem é você?"; só um link direto (?perfil=...) pula a escolha
+  const q = new URLSearchParams(location.search).get('perfil');
+  let ult = null; try { ult = localStorage.getItem('geoprancha_perfil'); } catch (e) {}
+  document.querySelectorAll('#perfilTela [data-perfil]').forEach(b => b.classList.toggle('ultimo', b.dataset.perfil === ult));
+  aplicarPerfil(q === 'corretor' || q === 'profissional' ? q : null); })();
 
 // status do servidor (o plano grátis "dorme": a primeira chamada pode levar ~1 min)
 async function verificar() {
