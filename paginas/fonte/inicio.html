@@ -201,6 +201,15 @@ details p{margin:8px 0 0;color:var(--mut)}
 footer{background:#06150f;color:#9fb8ad;font-size:14px;padding:24px max(5vw,16px)}
 footer .in{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
 </style>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/assets/apple_180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Geoprancha">
+<style>
+.bapp{background:#fff;color:#0B4D3B;border-color:#fff;cursor:pointer;font-family:inherit}
+#appIos{display:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;max-width:92vw;background:#fff;color:#1d2b26;border-radius:14px;padding:14px 18px;box-shadow:0 8px 30px rgba(0,0,0,.25);font-size:15px;line-height:1.4}
+#appIos button{margin-left:10px;border:0;background:none;font-size:18px;cursor:pointer}
+</style>
 </head>
 <body>
 
@@ -222,6 +231,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betwee
       </ul>
       <div class="acoes">
         <a class="btn b1" href="/app">Gerar prévia grátis</a>
+        <button type="button" class="btn bapp" data-app>📲 Baixe o app</button>
       </div>
     </div>
     <figure class="prancha real" style="margin:0">
@@ -352,6 +362,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betwee
     <p>Compare com a sua prancha. Se não gostar, não paga nada.</p>
     <div class="acoes">
       <a class="btn b1" href="/app">Gerar prévia grátis</a>
+      <button type="button" class="btn bapp" data-app>📲 Baixe o app</button>
     </div>
   </div>
 </section>
@@ -380,6 +391,24 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-betwee
   const E=['Folha A4'];
   document.getElementById('fins').innerHTML=F.map(t=>`<span>${t}</span>`).join('')+E.map(t=>`<span class="eb">${t} · em breve</span>`).join('');
 }
+</script>
+<div id="appIos" role="dialog">No iPhone: toque em <b>Compartilhar</b> (quadrado com seta) e depois em <b>Adicionar à Tela de Início</b>.<button type="button" aria-label="Fechar" onclick="this.parentNode.style.display='none'">✕</button></div>
+<script>
+// "Baixe o app": instala o Geoprancha – Android e computador pelo pedido do navegador; iPhone pela Tela de Início.
+// Quem abre pelo app instalado não vê o botão.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+(function(){
+  const bts=[...document.querySelectorAll('[data-app]')];
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) { bts.forEach(b=>b.remove()); return; }
+  let pedido=null; const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  addEventListener('beforeinstallprompt', e=>{ e.preventDefault(); pedido=e; });
+  addEventListener('appinstalled', ()=>bts.forEach(b=>b.remove()));
+  bts.forEach(b=>b.onclick=async()=>{
+    if (pedido) { pedido.prompt(); const r=await pedido.userChoice; pedido=null; if (r.outcome==='accepted') bts.forEach(x=>x.remove()); return; }
+    if (ios) { document.getElementById('appIos').style.display='block'; return; }
+    location.href='/app';
+  });
+})();
 </script>
 </body>
 </html>

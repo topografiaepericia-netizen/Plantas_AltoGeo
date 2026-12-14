@@ -123,7 +123,7 @@ body.corretor .a_naoCor{display:none}
       <button type="button" class="perf" data-perfil="corretor"><div class="ic">🏠</div><b>Corretor de Imóveis</b><span>Foto ou PDF da matrícula ou da planta topográfica → perímetro do imóvel no Google Earth.</span></button>
     </div>
     <div id="instalarBox" style="display:none;margin-top:18px">
-      <button type="button" id="btnInstalar" style="background:var(--marca);color:#fff;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:800;cursor:pointer">📲 Instalar o app Geoprancha</button>
+      <button type="button" id="btnInstalar" style="background:var(--marca);color:#fff;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:800;cursor:pointer">📲 Baixe o app Geoprancha</button>
       <div id="instalarIos" style="display:none;font-size:13px;color:#444;margin-top:6px">No iPhone: toque em <b>Compartilhar</b> (quadrado com seta) e depois em <b>Adicionar à Tela de Início</b>.</div>
       <div style="font-size:12px;color:#777;margin-top:4px">Fica com ícone no celular ou no computador e abre direto, sem entrar no navegador.</div>
     </div>
@@ -133,6 +133,7 @@ body.corretor .a_naoCor{display:none}
   <a class="logo" href="./" aria-label="Geoprancha"><img src="assets/geoprancha_simbolo.svg" alt=""><span class="wm"><span>geo</span><b>prancha</b></span></a>
   <div class="sl">PLANTAS · MEMORIAIS · LOCAÇÃO</div>
   <div class="esp"></div>
+  <button type="button" id="btnAppTopo" style="display:none;margin-right:10px;background:var(--marca);color:#fff;border:0;border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap">📲 Baixe o app</button>
   <button type="button" class="trocaPerfil" data-troca style="margin-right:10px">trocar perfil</button>
   <div id="status">verificando servidor…</div>
 </header>
@@ -988,10 +989,14 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
   const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   if (instalado) return;
   let pedido = null; const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  if (ios) { $('instalarBox').style.display = 'block'; $('btnInstalar').style.display = 'none'; $('instalarIos').style.display = 'block'; }
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedido = e; $('instalarBox').style.display = 'block'; });
-  $('btnInstalar').onclick = async () => { if (!pedido) return; pedido.prompt(); await pedido.userChoice; pedido = null; $('instalarBox').style.display = 'none'; };
-  addEventListener('appinstalled', () => { $('instalarBox').style.display = 'none'; });
+  const some = () => { $('instalarBox').style.display = 'none'; $('btnAppTopo').style.display = 'none'; };
+  if (ios) { $('instalarBox').style.display = 'block'; $('btnInstalar').style.display = 'none'; $('instalarIos').style.display = 'block'; $('btnAppTopo').style.display = ''; }
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedido = e; $('instalarBox').style.display = 'block'; $('btnAppTopo').style.display = ''; });
+  const instalar = async () => {
+    if (!pedido) { if (ios) { aplicarPerfil(null); $('instalarIos').scrollIntoView({ block: 'center' }); } return; }
+    pedido.prompt(); const r = await pedido.userChoice; pedido = null; if (r.outcome === 'accepted') some(); };
+  $('btnInstalar').onclick = instalar; $('btnAppTopo').onclick = instalar;
+  addEventListener('appinstalled', some);
 })();
 
 // status do servidor (o plano grátis "dorme": a primeira chamada pode levar ~1 min)
