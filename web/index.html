@@ -77,9 +77,12 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 #perfilTela button.perf b{display:block;font-size:18px;margin:8px 0 4px}#perfilTela button.perf span{font-size:13px;color:#555}
 #perfilTela .ic{font-size:40px}
 #perfilTela button.perf.ultimo{border-color:var(--marca2)}
-body.corretor #matBox{display:block!important}
+body.corretor.c-kml #matBox{display:block!important}
+body.corretor:not(.c-kml) #matBox{display:none!important}
 body.corretor main>*:not(#matBox):not(#corretorTopo):not(#fluxoAval):not(#resultado){display:none!important}
-body.corretor #fluxoAval{display:block!important}
+body.corretor.c-aval #fluxoAval{display:block!important}
+body.corretor:not(.c-aval) #fluxoAval{display:none!important}
+#corrOps .opc{padding:16px}#corrOps .opc b{font-size:16px}#corrOps .opc .ic{font-size:28px;margin-bottom:4px}
 body.corretor .a_naoCor{display:none}
 @media(max-width:640px){header .trocaPerfil{font-size:11px;margin-right:4px!important}#status{font-size:11px}}
 .trocaPerfil{white-space:nowrap}
@@ -142,6 +145,11 @@ body.corretor .a_naoCor{display:none}
   <h1 style="margin-bottom:4px">Área do corretor</h1>
   <p class="sub">Veja o perímetro do imóvel no Google Earth a partir da matrícula ou da planta, e faça o PTAM (Parecer Técnico de Avaliação Mercadológica) com cálculo e documento prontos.
   <button type="button" class="trocaPerfil" data-troca>Sou profissional da topografia</button></p>
+  <h2 style="margin-top:6px">O que você quer fazer?</h2>
+  <div class="grade" id="corrOps" style="margin-bottom:12px">
+    <div class="opc" data-c="kml"><div class="ic">🌎</div><b>KML / KMZ da matrícula</b><br><span>Foto ou PDF da matrícula ou planta → perímetro no Google Earth</span></div>
+    <div class="opc" data-c="aval"><div class="ic">📋</div><b>PTAM – Avaliação</b><br><span>Parecer Técnico de Avaliação Mercadológica com cálculo e documento</span></div>
+  </div>
 </div>
 <h1>Novo trabalho</h1>
 <p class="sub">Fase de testes. Disponíveis: plantas em folha A3, A2, A1 ou A0 (o planialtimétrico com folha 2 de perfil e vistas 3D), locação de obra (encaixe de projeto) e imóvel rural pelas regras do INCRA (planta, memorial e planilha do SIGEF). As outras finalidades e formatos entram nas próximas etapas.</p>
@@ -972,10 +980,17 @@ function aplicarPerfil(p) {
   document.body.classList.toggle('corretor', p === 'corretor');
   if (p === 'corretor') { modo = 'aval'; $('a_pub').value = 'corretor'; if (window.avalPronto) ajustarAval(); }
   else if (typeof modo !== 'undefined' && modo === 'aval' && $('fluxoAval').style.display !== 'block') modo = 'planta';
+  corrEscolher(null); window.scrollTo(0, 0);
   $('perfilTela').style.display = p ? 'none' : 'flex';
   try { if (p) localStorage.setItem('geoprancha_perfil', p); } catch (e) {}
 }
 document.querySelectorAll('#perfilTela [data-perfil]').forEach(b => b.onclick = () => aplicarPerfil(b.dataset.perfil));
+function corrEscolher(c) {   // área do corretor: primeiro escolhe KML ou PTAM; só a ferramenta escolhida aparece
+  document.body.classList.toggle('c-kml', c === 'kml'); document.body.classList.toggle('c-aval', c === 'aval');
+  document.querySelectorAll('#corrOps .opc').forEach(x => x.classList.toggle('sel', x.dataset.c === c));
+  if (c) (c === 'kml' ? $('matBox') : $('fluxoAval')).scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+document.querySelectorAll('#corrOps .opc').forEach(o => o.onclick = () => corrEscolher(o.dataset.c));
 document.querySelectorAll('[data-troca]').forEach(b => b.onclick = () => aplicarPerfil(null));
 (function () {   // ao entrar em /app aparece sempre o "Quem é você?"; só um link direto (?perfil=...) pula a escolha
   const q = new URLSearchParams(location.search).get('perfil');
@@ -1548,7 +1563,7 @@ function ajustarAval() {
     renda: 'Para imóveis cujo valor depende do aluguel (salas, lojas, galpões locados).' }[met];
   if (pub === 'corretor' && !$('a_rtt').value) $('a_rtt').value = 'Corretor de Imóveis';
   $('wzTit').textContent = { engenheiro: 'Laudo de avaliação', perito: 'Laudo pericial de avaliação', corretor: 'PTAM – Parecer Técnico de Avaliação Mercadológica' }[pub];
-  if (document.querySelector('#fluxoAval .passo.at')) irPasso(Math.min(passoAt, passosVis().length - 1));
+  if (document.querySelector('#fluxoAval .passo.at')) irPasso(Math.min(passoAt, passosVis().length - 1), true);
 }
 // ---- mapa e GPS
 let MAPA = null, MARC = null;
