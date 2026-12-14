@@ -132,6 +132,11 @@ CAR_RUR = [('tipo_imovel', 'Tipo de imóvel'), ('acesso', 'Acesso'), ('distancia
            ('solos', 'Solos'), ('capacidade_uso', 'Classe de capacidade de uso'), ('recursos_hidricos', 'Recursos hídricos'),
            ('vegetacao', 'Vegetação / APP / reserva legal'), ('uso_atual', 'Uso atual'), ('benfeitorias', 'Benfeitorias'),
            ('energia', 'Energia elétrica'), ('car', 'CAR'), ('ccir', 'CCIR / NIRF'), ('outros', 'Outras características')]
+# itens do checklist de vistoria (NBR 14653-1:2019; 14653-2:2011; 14653-3:2019)
+VIST = [('acesso_vistoria', 'Acesso na vistoria'), ('ocupacao', 'Ocupação'), ('habitabilidade', 'Condições de habitabilidade'),
+        ('vicios', 'Vícios construtivos aparentes'), ('restricoes', 'Restrições observadas')]
+RUR_FIS2 = [('passabilidade', 'Trafegabilidade do acesso no ano agrícola'), ('clima', 'Clima')]
+RUR_BEN2 = [('culturas', 'Culturas'), ('melhoramentos', 'Melhoramentos do solo'), ('comunicacao', 'Telefone e internet')]
 DIAG = [('desempenho', 'Desempenho do mercado'), ('ofertas', 'Número de ofertas semelhantes'), ('absorcao', 'Absorção pelo mercado'),
         ('liquidez', 'Liquidez do imóvel avaliando'), ('publico', 'Público-alvo'), ('facilitadores', 'Fatores que valorizam'),
         ('limitantes', 'Fatores que desvalorizam')]
@@ -266,10 +271,10 @@ def blocos(cfg, r, rel, pasta):
             h2('Benfeitorias')
             E.append(('ficha', edi) if edi else ('p', f'Características das benfeitorias: {AP}'))
     else:
-        fis = [x for x in _pares(car, CAR_RUR[1:9]) if x[0] != 'Distância à sede do município']
+        fis = [x for x in _pares(car, CAR_RUR[1:9]) if x[0] != 'Distância à sede do município'] + _pares(car, RUR_FIS2)
         h2('Aspectos físicos')
         E.append(('ficha', fis) if fis else ('p', f'Acesso, relevo, solos, capacidade de uso e recursos hídricos: {AP}'))
-        ben = _pares(car, CAR_RUR[9:13])
+        ben = _pares(car, CAR_RUR[9:13]) + _pares(car, RUR_BEN2)
         if ben:
             h2('Benfeitorias e documentação rural')
             E.append(('ficha', ben))
@@ -281,8 +286,17 @@ def blocos(cfg, r, rel, pasta):
     fotos = cfg.get('_fotos') or []
     h1('VISTORIA E RELATÓRIO FOTOGRÁFICO' if fotos else 'VISTORIA')
     E.append(('p', f"A vistoria do imóvel foi realizada em {_v(im, 'data_vistoria')}"
+                   + (f" por {im['vistoria_por']}" if im.get('vistoria_por') else '')
                    + (f", acompanhada por {im['acompanhante']}" if im.get('acompanhante') else '') + '.'
                    + (' Seguem as fotografias obtidas.' if fotos else '')))
+    vis = _pares(car, VIST)
+    if vis:
+        E.append(('ficha', vis))
+    acv = _txt(car.get('acesso_vistoria'))
+    if acv and acv not in ('Interna e externa', 'Toda a área'):
+        mot = _txt(car.get('motivo_acesso'))
+        E.append(('p', ('Não foi possível vistoriar o interior do imóvel' if acv.startswith('Somente externa') else 'A vistoria abrangeu apenas parte do imóvel')
+                       + (f" ({mot})" if mot else '') + '. As características não vistoriadas foram consideradas a partir das informações disponíveis.'))
     if fotos:
         E.append(('fotos', fotos, 0))
     # ---------------- 5 diagnóstico

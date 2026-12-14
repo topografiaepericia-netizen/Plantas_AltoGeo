@@ -93,6 +93,10 @@ body.corretor .a_naoCor{display:none}
 .chips button.sel{background:var(--marca);color:#fff;border-color:var(--marca)}.chips input{border:1px solid var(--lin);border-radius:16px;padding:6px 10px;font:inherit;font-size:13px;min-width:160px}
 #fluxoAval .q{font-weight:700;font-size:13px;margin-top:8px}
 .wzNav{display:flex;align-items:center;gap:10px;position:sticky;bottom:0;z-index:5}
+#ckLista{border:1px solid var(--lin);border-radius:10px;background:#fff;padding:8px 10px;margin-top:8px;max-height:60vh;overflow:auto;font-size:13px}
+#ckLista .ckG{font-weight:700;margin:8px 0 2px;color:var(--marca);cursor:pointer}#ckLista .ckI{padding:3px 0 3px 4px;cursor:pointer;border-bottom:1px dashed #eee}
+#ckLista .ckI.ok{color:#1e7e34}#ckLista .ckI.falta{color:#a15c00}
+#rascAviso{border:1px solid var(--marca2);background:#f0faf5;border-radius:10px;padding:10px;margin:8px 0;font-size:13px}
 .fotosGrade{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
 .fotosGrade div{border:1px solid var(--lin);border-radius:8px;padding:6px;background:#fff;font-size:12px}.fotosGrade img{width:100%;height:100px;object-fit:cover;border-radius:6px}
 .fotosGrade input{width:100%;margin-top:4px;font-size:12px}
@@ -484,6 +488,13 @@ body.corretor .a_naoCor{display:none}
   <div><b id="wzTit" style="font-size:17px">Avaliação de imóvel</b><div id="wzSub" style="font-size:12px;color:#666"></div></div>
   <div id="wzBarra"><div id="wzFeito"></div></div>
   <div id="wzPontos"></div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
+    <button type="button" id="ckBtn" style="font-size:13px;padding:5px 10px;border-radius:14px;border:1px solid var(--marca2);background:#fff;cursor:pointer">📋 Checklist de campo</button>
+    <span id="salvoInfo" style="font-size:12px;color:#555"></span>
+    <a href="#" id="rascNovo" style="font-size:12px;margin-left:auto">começar outro laudo</a>
+  </div>
+  <div id="ckLista" style="display:none"></div>
+  <div id="rascAviso" style="display:none"></div>
 </div>
 
 <div class="passo card" data-t="Documento" data-cond="naoCorretor">
@@ -560,7 +571,9 @@ body.corretor .a_naoCor{display:none}
 
 <div class="passo card" data-t="Vistoria e fotos">
   <h3>Vistoria e fotos</h3>
-  <div class="linha"><label class="campo">Data da vistoria<input id="a_vist" placeholder="dd/mm/aaaa"></label><label class="campo">Acompanhada por (opcional)<input id="a_acomp"></label></div>
+  <div class="linha"><label class="campo">Data da vistoria<input id="a_vist" placeholder="dd/mm/aaaa"></label><label class="campo">Vistoria feita por<input id="a_vistpor" placeholder="nome de quem vistoriou"></label><label class="campo">Acompanhada por (opcional)<input id="a_acomp"></label></div>
+  <div id="vistPerg"></div>
+  <p style="font-size:12px;color:#666;margin:6px 0">Sugestão de fotos: frente do imóvel, rua e entorno, cada ambiente interno (ou as áreas da propriedade rural) e cada defeito observado. Escreva a legenda de cada foto.</p>
   <label class="btnArq" style="display:inline-block;cursor:pointer;padding:9px 14px;border-radius:8px;background:var(--marca2);color:#fff;font-weight:700;font-size:14px">📷 Adicionar fotos<input type="file" id="a_fotos" accept="image/*" multiple style="display:none"></label>
   <span style="font-size:12px;color:#666"> A primeira foto vai para a capa. Até 24 fotos.</span>
   <div id="a_fotosLista" class="fotosGrade"></div>
@@ -1342,6 +1355,23 @@ const CAR_Q = {
     ['uso_atual', 'Uso atual', 'multi', 'Lavoura|Pastagem|Reflorestamento|Fruticultura|Mata nativa|Sem uso'],
     ['benfeitorias', 'Benfeitorias', 'txt'], ['energia', 'Energia elétrica', 'um', 'Monofásica|Trifásica|Sem energia'],
     ['car', 'CAR', 'txt'], ['ccir', 'CCIR / NIRF', 'txt']] };
+// checklist da vistoria (NBR 14653-1:2019, 14653-2:2011 e 14653-3:2019): acesso, ocupação, estado e restrições observados em campo
+const VIST_Q = {
+  urbano: [['acesso_vistoria', 'Acesso na vistoria', 'um', 'Interna e externa|Somente externa (sem acesso ao interior)|Parcial'],
+    ['motivo_acesso', 'Se não vistoriou tudo, por quê?', 'txt'],
+    ['ocupacao', 'Ocupação', 'um', 'Ocupado pelo proprietário|Ocupado por terceiros (locado)|Desocupado|Em obras'],
+    ['habitabilidade', 'Condições de habitabilidade', 'um', 'Habitável|Habitável com restrições|Inabitável', 'constr'],
+    ['vicios', 'Vícios construtivos aparentes (trincas, infiltrações, umidade, etc.)', 'txt', '', 'constr'],
+    ['restricoes', 'Restrições observadas', 'multi', 'APP|Servidão|Faixa não edificável|Área de risco|Nenhuma observada']],
+  rural: [['acesso_vistoria', 'Acesso na vistoria', 'um', 'Toda a área|Parte da área'],
+    ['motivo_acesso', 'Se não vistoriou tudo, por quê?', 'txt'],
+    ['ocupacao', 'Ocupação', 'um', 'Ocupado pelo proprietário|Arrendado / ocupado por terceiros|Desocupado|Ocupação não autorizada'],
+    ['passabilidade', 'Trafegabilidade do acesso no ano agrícola', 'um', 'Trafegável o ano todo|Restrita em período de chuva|Intransitável na chuva'],
+    ['clima', 'Clima', 'txt'],
+    ['culturas', 'Culturas (espécie, área plantada, estágio, estado fitossanitário)', 'txt'],
+    ['melhoramentos', 'Melhoramentos do solo', 'multi', 'Terraços|Curvas de nível|Irrigação|Drenagem|Açude|Cercas'],
+    ['comunicacao', 'Telefone e internet', 'multi', 'Sinal de celular|Internet|Sem sinal'],
+    ['restricoes', 'Restrições observadas', 'multi', 'APP|Reserva legal|Servidão|Área embargada|Nenhuma observada']] };
 const RESS = ['As informações documentais (matrícula, áreas, titularidade) foram fornecidas pelo solicitante e consideradas verdadeiras; não foi feita pesquisa de ônus, ações ou débitos.',
   'O valor refere-se à data de referência indicada e ao pagamento à vista, nas condições de mercado vigentes.',
   'Os dados de mercado utilizados estão identificados com fonte e data, permitindo a sua verificação.',
@@ -1374,6 +1404,11 @@ function montarCar() {
     : `<div class="q">${q[1]}</div><div class="chips" data-campo="c_${q[0]}" data-um="${q[2] === 'um' ? 1 : 0}" data-outro="1" data-ops="${q[3]}"></div>`).join('');
   $('carPerg').querySelectorAll('.chips').forEach(chips);
   $('carPerg').querySelectorAll('[data-car]').forEach(i => i.onchange = () => CAR[i.dataset.car] = i.value.trim());
+  $('vistPerg').innerHTML = VIST_Q[t].filter(q => q[4] !== 'constr' || temConstr()).map(q => q[2] === 'txt'
+    ? `<label class="campo">${q[1]}<input data-car="${q[0]}" value="${escH(CAR[q[0]] || '')}"></label>`
+    : `<div class="q">${q[1]}</div><div class="chips" data-campo="c_${q[0]}" data-um="${q[2] === 'um' ? 1 : 0}" data-outro="1" data-ops="${q[3]}"></div>`).join('');
+  $('vistPerg').querySelectorAll('.chips').forEach(chips);
+  $('vistPerg').querySelectorAll('[data-car]').forEach(i => i.onchange = () => CAR[i.dataset.car] = i.value.trim());
   document.querySelectorAll('.so_rural').forEach(x => x.style.display = t === 'rural' ? '' : 'none');
   document.querySelectorAll('.so_constr').forEach(x => x.style.display = temConstr() ? '' : 'none');
   $('a_inscL').firstChild.textContent = t === 'rural' ? 'CCIR / NIRF' : 'Inscrição imobiliária';
@@ -1386,7 +1421,7 @@ function escolhas() {
 // ---- passos
 let passoAt = 0;
 const passosVis = () => [...document.querySelectorAll('#fluxoAval .passo')].filter(p => !p.dataset.cond || COND[p.dataset.cond]());
-function irPasso(i) {
+function irPasso(i, quieto) {
   const ps = passosVis(); i = Math.max(0, Math.min(i, ps.length - 1)); passoAt = i;
   document.querySelectorAll('#fluxoAval .passo').forEach(p => p.classList.remove('at')); ps[i].classList.add('at');
   $('wzSub').textContent = `Passo ${i + 1} de ${ps.length} – ${ps[i].dataset.t}`;
@@ -1396,6 +1431,7 @@ function irPasso(i) {
   $('wzVoltar').style.visibility = i ? 'visible' : 'hidden';
   const ult = i === ps.length - 1; $('wzProx').style.display = ult ? 'none' : ''; $('a_gerar').style.display = ult ? '' : 'none';
   $('a_err').textContent = '';
+  if (quieto) return;
   if (ps[i].dataset.t === 'Localização') abrirMapa();
   if (ps[i].dataset.t === 'Conclusão') calcularAval();
   if (ps[i].dataset.t === 'Comparativos') { if (!$('a_area').value && $('a_at').value) $('a_area').value = $('a_at').value; avalTabela(); }
@@ -1480,12 +1516,14 @@ function desenharFotos() {
   $('a_fotosLista').querySelectorAll('[data-f]').forEach(x => x.onchange = () => AVD.fotos[+x.dataset.f].leg = x.value);
   $('a_fotosLista').querySelectorAll('[data-fx]').forEach(x => x.onclick = e => { e.preventDefault(); AVD.fotos.splice(+x.dataset.fx, 1); desenharFotos(); });
   $('a_fotosLista').querySelectorAll('[data-fu]').forEach(x => x.onclick = e => { e.preventDefault(); const i = +x.dataset.fu; if (i) { [AVD.fotos[i - 1], AVD.fotos[i]] = [AVD.fotos[i], AVD.fotos[i - 1]]; desenharFotos(); } });
+  if (typeof agendarRasc === 'function') agendarRasc();
 }
 $('a_anexos').onchange = () => { [...$('a_anexos').files].slice(0, 6 - AVD.anexos.length).forEach(f => AVD.anexos.push({ arq: f, tit: f.name.replace(/\.[^.]+$/, '') })); $('a_anexos').value = ''; desenharAnexos(); };
 function desenharAnexos() {
   $('a_anexLista').innerHTML = AVD.anexos.map((a, i) => `<div>Anexo ${i + 1}: <input data-ax="${i}" value="${escH(a.tit)}" style="width:260px"> <a href="#" data-axr="${i}">remover</a></div>`).join('');
   $('a_anexLista').querySelectorAll('[data-ax]').forEach(x => x.onchange = () => AVD.anexos[+x.dataset.ax].tit = x.value);
   $('a_anexLista').querySelectorAll('[data-axr]').forEach(x => x.onclick = e => { e.preventDefault(); AVD.anexos.splice(+x.dataset.axr, 1); desenharAnexos(); });
+  if (typeof agendarRasc === 'function') agendarRasc();
 }
 // ---- quesitos
 function desenharQuesitos() {
@@ -1552,12 +1590,14 @@ function avalCfg() {
   const chk = id => [...$(id).querySelectorAll('input:checked')].map(x => x.value);
   const area = COND.comparativo() ? numBR(v('a_area')) : numBR(v('a_area2'));
   const car = { ...CAR, distancia: v('c_distancia'), outros: v('c_outros') };
-  if (!temConstr()) CAR_Q.urbano.filter(q => q[4] === 'constr').forEach(q => delete car[q[0]]);
+  if (!temConstr()) CAR_Q.urbano.concat(VIST_Q.urbano).filter(q => q[4] === 'constr').forEach(q => delete car[q[0]]);
+  const outroTipo = tipoAtual() === 'urbano' ? 'rural' : 'urbano', meus = new Set(CAR_Q[tipoAtual()].concat(VIST_Q[tipoAtual()]).map(q => q[0]));
+  CAR_Q[outroTipo].concat(VIST_Q[outroTipo]).forEach(q => { if (!meus.has(q[0])) delete car[q[0]]; });
   const ress = [...$('a_ressLista').querySelectorAll('input:checked')].map(x => RESS[+x.dataset.rs]).concat(v('a_ress') ? v('a_ress').split(/\n/).map(x => x.trim()).filter(Boolean) : []);
   const cfg = { publico: pub, tipo: tipoAtual(), metodo: met, data_referencia: v('a_dref'), local: v('a_local'), data_documento: v('a_ddoc'),
     solicitante: { nome: v('a_sol'), doc: v('a_soldoc') }, finalidade: v('a_fin'), objetivo: v('a_obj'), justificativa_metodo: v('a_justMet'),
     imovel: { endereco: v('a_end'), municipio: v('a_mun'), proprietario: v('a_prop'), matricula: v('a_mat'), inscricao: v('a_insc'), area_terreno: numBR(v('a_at')),
-      area_construida: temConstr() ? numBR(v('a_ac')) : null, data_vistoria: v('a_vist'), acompanhante: v('a_acomp'), itinerario: tipoAtual() === 'rural' ? v('a_itin') : '',
+      area_construida: temConstr() ? numBR(v('a_ac')) : null, data_vistoria: v('a_vist'), vistoria_por: v('a_vistpor'), acompanhante: v('a_acomp'), itinerario: tipoAtual() === 'rural' ? v('a_itin') : '',
       lat: v('a_lat') ? +v('a_lat') : null, lon: v('a_lon') ? +v('a_lon') : null, origem_coord: v('a_orig') },
     caracterizacao: car,
     diagnostico_q: { desempenho: CAR.d_desempenho || '', ofertas: CAR.d_ofertas || '', absorcao: CAR.d_absorcao || '', liquidez: CAR.d_liquidez || '',
@@ -1618,7 +1658,112 @@ function mostrarAval(j) {
 $('btnLaudoPdf2').onclick = () => baixar('laudo_pdf'); $('btnLaudoDoc2').onclick = () => baixar('laudo_docx');
 document.querySelectorAll('#fluxoAval .chips[data-ops]').forEach(d => { if (d.id !== 'chTipoImovel') chips(d); });
 escolhas(); montarCar();
-window.avalPronto = true; ajustarAval(); irPasso(0);
+window.avalPronto = true; ajustarAval(); irPasso(0, true);
+
+// ---------------- checklist de campo e rascunho salvo no aparelho (textos no localStorage, fotos e anexos no IndexedDB)
+const AV_KEY = 'geoprancha_laudo_rascunho';
+const IDB = { db: null,
+  abrir() { return this.db ? Promise.resolve(this.db) : new Promise((ok, er) => { const r = indexedDB.open('geoprancha', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('midia'); r.onsuccess = () => ok(this.db = r.result); r.onerror = () => er(r.error); }); },
+  async op(modo, fn) { const db = await this.abrir(); return new Promise((ok, er) => { const t = db.transaction('midia', modo); const q = fn(t.objectStore('midia'));
+    t.oncomplete = () => ok(q && q.result); t.onerror = () => er(t.error); }); },
+  por(k, v) { return this.op('readwrite', s => s.put(v, k)); }, ler(k) { return this.op('readonly', s => s.get(k)); }, apagar(k) { return this.op('readwrite', s => s.delete(k)); } };
+let rascT = null, midiaAss = '', restaurando = false;
+const assMidia = () => AVD.fotos.map(f => f.nome + ':' + f.blob.size).join('|') + '#' + AVD.anexos.map(a => a.arq.name + ':' + a.arq.size).join('|');
+function estadoAval() {
+  const campos = {};
+  document.querySelectorAll('#fluxoAval input[id], #fluxoAval textarea[id], #fluxoAval select[id]').forEach(e => {
+    if (e.type !== 'file') campos[e.id] = e.type === 'checkbox' ? e.checked : e.value; });
+  const marc = id => [...$(id).querySelectorAll('input:checked')].map(x => x.value);
+  return { v: 1, quando: Date.now(), passo: passoAt, campos, CAR: JSON.parse(JSON.stringify(CAR)), rows: AVD.rows, attrs: AVD.attrs, aval: AVD.aval,
+    quesitos: AVD.quesitos, ress: [...$('a_ressLista').querySelectorAll('input')].map(x => x.checked), idx: marc('a_idx'), vars: marc('a_vars'),
+    fotosLeg: AVD.fotos.map(f => f.leg), anexTit: AVD.anexos.map(a => a.tit) };
+}
+const ESTADO_VAZIO = estadoAval();
+const temConteudo = st => ['a_sol', 'a_end', 'a_mun', 'a_prop', 'a_mat', 'a_at', 'a_vist', 'a_dref', 'q_proc', 'a_lat'].some(k => (st.campos[k] || '').trim())
+  || AVD.fotos.length > 0 || AVD.rows.length > 0 || Object.values(st.CAR).some(x => Array.isArray(x) ? x.length : x);
+async function salvarRasc() {
+  if (restaurando) return;
+  desenharChecklist();
+  const st = estadoAval(); if (!temConteudo(st)) return;
+  try { localStorage.setItem(AV_KEY, JSON.stringify(st)); } catch (e) { $('salvoInfo').textContent = 'Não foi possível salvar neste aparelho (memória cheia?).'; return; }
+  const ass = assMidia();
+  if (ass !== midiaAss) {
+    try { await IDB.por(AV_KEY, { fotos: AVD.fotos.map(f => ({ blob: f.blob, nome: f.nome, leg: f.leg })), anexos: AVD.anexos.map(a => ({ blob: a.arq, nome: a.arq.name, tit: a.tit })) }); midiaAss = ass; }
+    catch (e) { $('salvoInfo').textContent = 'Textos salvos; as fotos não puderam ser salvas neste aparelho.'; return; } }
+  $('salvoInfo').textContent = '✓ Salvo neste aparelho às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+const agendarRasc = () => { clearTimeout(rascT); rascT = setTimeout(salvarRasc, 500); };
+['input', 'change', 'click'].forEach(ev => $('fluxoAval').addEventListener(ev, agendarRasc));
+async function restaurarRasc(st, midia) {
+  restaurando = true;
+  try {
+    Object.entries(st.campos || {}).forEach(([id, v]) => { const e = $(id); if (!e || e.type === 'file') return; if (e.type === 'checkbox') e.checked = !!v; else e.value = v; });
+    Object.keys(CAR).forEach(k => delete CAR[k]); Object.assign(CAR, st.CAR || {});
+    AVD.rows = st.rows || []; AVD.attrs = st.attrs || []; AVD.aval = st.aval || {}; AVD.quesitos = st.quesitos || [];
+    (st.ress || []).forEach((c, i) => { const x = $('a_ressLista').querySelector(`[data-rs="${i}"]`); if (x) x.checked = c; });
+    AVD.fotos = ((midia || {}).fotos || []).map((f, i) => ({ blob: f.blob, nome: f.nome, url: URL.createObjectURL(f.blob), leg: (st.fotosLeg || [])[i] ?? f.leg ?? '' }));
+    AVD.anexos = ((midia || {}).anexos || []).map((a, i) => ({ arq: new File([a.blob], a.nome), tit: (st.anexTit || [])[i] ?? a.tit }));
+    document.querySelectorAll('#fluxoAval .chips[data-ops]').forEach(d => { if (d.id !== 'chTipoImovel') chips(d); });
+    escolhas(); montarCar(); avalTabela();
+    if (st.idx) $('a_idx').querySelectorAll('input').forEach(x => x.checked = st.idx.includes(x.value));
+    if (st.vars) $('a_vars').querySelectorAll('input').forEach(x => x.checked = st.vars.includes(x.value));
+    desenharFotos(); desenharAnexos(); desenharQuesitos();
+    $('a_gpsInfo').textContent = $('a_lat').value ? `Ponto: ${dmsTxt(+$('a_lat').value, 'lat')}  ${dmsTxt(+$('a_lon').value, 'lon')} (${$('a_orig').value})` : '';
+    ajustarAval(); irPasso(st.passo || 0, true);
+    midiaAss = assMidia();
+  } finally { restaurando = false; }
+  desenharChecklist();
+}
+// checklist: o que o profissional anota em campo, item por item (NBR 14653-1:2019, 14653-2:2011 e 14653-3:2019)
+function itensChecklist() {
+  const t = tipoAtual(), cons = temConstr(), G = [];
+  const val = id => !!($(id) && $(id).value.trim()), car = k => { const x = CAR[k]; return Array.isArray(x) ? x.length > 0 : !!(x && String(x).trim()); };
+  const add = (passo, rot, ok) => G.push({ passo, rot, ok });
+  add('Imóvel', 'Tipo de imóvel', car('tipo_imovel'));
+  add('Objetivo', 'Solicitante', val('a_sol')); add('Objetivo', 'Finalidade', val('a_fin')); add('Objetivo', 'Data de referência do valor', val('a_dref'));
+  if (COND.perito()) { add('Processo', 'Número do processo', val('q_proc')); add('Processo', 'Quesitos', AVD.quesitos.some(q => (q.q || '').trim())); }
+  add('Localização', 'Endereço / localidade', val('a_end')); add('Localização', 'Município/UF', val('a_mun')); add('Localização', 'Ponto no GPS ou no mapa', val('a_lat'));
+  if (t === 'rural') { add('Localização', 'Itinerário de acesso', val('a_itin')); add('Localização', 'Distância até a sede do município', val('c_distancia')); }
+  add('Documentação', 'Proprietário', val('a_prop')); add('Documentação', 'Matrícula e Registro de Imóveis', val('a_mat'));
+  add('Documentação', t === 'rural' ? 'CCIR / NIRF' : 'Inscrição imobiliária', val('a_insc')); add('Documentação', 'Área do terreno', val('a_at'));
+  if (cons) add('Documentação', 'Área construída', val('a_ac'));
+  CAR_Q[t].filter(q => q[4] !== 'constr' || cons).forEach(q => add('Características', q[1], car(q[0])));
+  add('Vistoria e fotos', 'Data da vistoria', val('a_vist')); add('Vistoria e fotos', 'Vistoria feita por', val('a_vistpor'));
+  VIST_Q[t].filter(q => (q[4] !== 'constr' || cons) && q[0] !== 'motivo_acesso').forEach(q => add('Vistoria e fotos', q[1], car(q[0])));
+  if (CAR.acesso_vistoria && !/^(Interna e externa|Toda a área)$/.test(CAR.acesso_vistoria)) add('Vistoria e fotos', 'Motivo de não vistoriar tudo', car('motivo_acesso'));
+  add('Vistoria e fotos', `Fotos (${AVD.fotos.length})`, AVD.fotos.length > 0);
+  add('Vistoria e fotos', 'Legenda em todas as fotos', AVD.fotos.length > 0 && AVD.fotos.every(f => (f.leg || '').trim()));
+  [['d_desempenho', 'Desempenho do mercado'], ['d_ofertas', 'Número de ofertas semelhantes'], ['d_absorcao', 'Absorção pelo mercado'], ['d_liquidez', 'Liquidez do imóvel']]
+    .forEach(([k, r]) => add('Mercado', r, car(k)));
+  return G;
+}
+function desenharChecklist() {
+  const it = itensChecklist(), ok = it.filter(x => x.ok).length;
+  $('ckBtn').textContent = `📋 Checklist de campo: ${ok} de ${it.length}`;
+  if ($('ckLista').style.display === 'none') return;
+  let h = '', g = '';
+  it.forEach(x => { if (x.passo !== g) { g = x.passo; h += `<div class="ckG" data-p="${escH(g)}">${escH(g)}</div>`; }
+    h += `<div class="ckI ${x.ok ? 'ok' : 'falta'}" data-p="${escH(x.passo)}">${x.ok ? '✓' : '○'} ${escH(x.rot)}</div>`; });
+  $('ckLista').innerHTML = h + '<p style="font-size:12px;color:#666;margin:6px 0 0">Toque num item para ir até ele.</p>';
+  $('ckLista').querySelectorAll('[data-p]').forEach(e => e.onclick = () => {
+    const k = passosVis().findIndex(p => p.dataset.t === e.dataset.p); if (k >= 0) { $('ckLista').style.display = 'none'; irPasso(k); } });
+}
+$('ckBtn').onclick = () => { $('ckLista').style.display = $('ckLista').style.display === 'none' ? 'block' : 'none'; desenharChecklist(); };
+$('rascNovo').onclick = async e => { e.preventDefault();
+  if (!confirm('Apagar deste aparelho o laudo em andamento e começar outro em branco?')) return;
+  clearTimeout(rascT); localStorage.removeItem(AV_KEY); try { await IDB.apagar(AV_KEY); } catch (er) { /* sem IndexedDB */ }
+  await restaurarRasc(ESTADO_VAZIO, null); if (typeof aplicarCadastro === 'function') aplicarCadastro();
+  $('rascAviso').style.display = 'none'; $('salvoInfo').textContent = 'Laudo em branco.'; };
+(async () => {
+  let st = null; try { st = JSON.parse(localStorage.getItem(AV_KEY) || 'null'); } catch (e) { st = null; }
+  if (st && st.v === 1) {
+    let m = null; try { m = await IDB.ler(AV_KEY); } catch (e) { m = null; }
+    await restaurarRasc(st, m);
+    $('rascAviso').style.display = 'block';
+    $('rascAviso').textContent = `Laudo em andamento recuperado (salvo em ${new Date(st.quando).toLocaleString('pt-BR')}). Continue de onde parou.`;
+  } else desenharChecklist();
+})();
 
 // ---------------- cadastro do profissional (salvo no navegador): RT, contato e logomarca
 let CAD = {};
