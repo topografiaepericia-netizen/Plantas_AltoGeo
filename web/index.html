@@ -82,7 +82,18 @@ body.corretor:not(.c-kml) #matBox{display:none!important}
 body.corretor main>*:not(#matBox):not(#corretorTopo):not(#fluxoAval):not(#resultado){display:none!important}
 body.corretor.c-aval #fluxoAval{display:block!important}
 body.corretor:not(.c-aval) #fluxoAval{display:none!important}
-#corrOps .opc{padding:16px}#corrOps .opc b{font-size:16px}#corrOps .opc .ic{font-size:28px;margin-bottom:4px}
+#corrOps .opc{padding:16px;border:2px solid var(--lin);border-radius:14px}#corrOps .opc b{font-size:17px}#corrOps .opc .ic{font-size:30px;margin-bottom:4px}
+#corrOps .opc span{font-size:13px;color:#555}
+/* depois da escolha: os cartões viram abas, a escolhida em verde */
+body.c-kml #corrOps,body.c-aval #corrOps{display:grid;grid-template-columns:1fr 1fr;gap:6px;position:sticky;top:0;z-index:20;background:var(--fundo);padding:8px 0}
+body.c-kml #corrOps .opc,body.c-aval #corrOps .opc{padding:10px 8px;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px}
+body.c-kml #corrOps .opc span,body.c-aval #corrOps .opc span,body.c-kml #corrOps .opc br,body.c-aval #corrOps .opc br{display:none}
+body.c-kml #corrOps .opc .ic,body.c-aval #corrOps .opc .ic{font-size:20px;margin:0}
+body.c-kml #corrOps .opc b,body.c-aval #corrOps .opc b{font-size:14px}
+#corrOps .opc.sel{background:var(--marca);border-color:var(--marca);color:#fff}
+body.c-kml .corrIntro,body.c-aval .corrIntro{display:none}
+body.corretor #fluxoAval>h2:first-child,body.corretor #fluxoAval h1:first-child{margin-top:4px}
+@media(max-width:640px){#matIc{display:none}#matBox .btnArq{display:block!important;text-align:center;width:100%}}
 body.corretor .a_naoCor{display:none}
 @media(max-width:640px){header .trocaPerfil{font-size:11px;margin-right:4px!important}#status{font-size:11px}}
 .trocaPerfil{white-space:nowrap}
@@ -143,12 +154,12 @@ body.corretor .a_naoCor{display:none}
 <main>
 <div id="corretorTopo">
   <h1 style="margin-bottom:4px">Área do corretor</h1>
-  <p class="sub">Veja o perímetro do imóvel no Google Earth a partir da matrícula ou da planta, e faça o PTAM (Parecer Técnico de Avaliação Mercadológica) com cálculo e documento prontos.
+  <p class="sub corrIntro">Veja o perímetro do imóvel no Google Earth a partir da matrícula ou da planta, e faça o PTAM (Parecer Técnico de Avaliação Mercadológica) com cálculo e documento prontos.
   <button type="button" class="trocaPerfil" data-troca>Sou profissional da topografia</button></p>
-  <h2 style="margin-top:6px">O que você quer fazer?</h2>
+  <h2 class="corrIntro" style="margin-top:6px">O que você quer fazer?</h2>
   <div class="grade" id="corrOps" style="margin-bottom:12px">
-    <div class="opc" data-c="kml"><div class="ic">🌎</div><b>KML / KMZ da matrícula</b><br><span>Foto ou PDF da matrícula ou planta → perímetro no Google Earth</span></div>
-    <div class="opc" data-c="aval"><div class="ic">📋</div><b>PTAM – Avaliação</b><br><span>Parecer Técnico de Avaliação Mercadológica com cálculo e documento</span></div>
+    <div class="opc" data-c="kml"><div class="ic">🌎</div><b>KML da matrícula</b><br><span>Foto ou PDF da matrícula ou planta → perímetro no Google Earth</span></div>
+    <div class="opc" data-c="aval"><div class="ic">📋</div><b>Avaliação (PTAM)</b><br><span>Parecer Técnico de Avaliação Mercadológica com cálculo e documento</span></div>
   </div>
 </div>
 <h1>Novo trabalho</h1>
