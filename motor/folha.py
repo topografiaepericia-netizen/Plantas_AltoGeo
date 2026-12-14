@@ -313,6 +313,7 @@ def salvar_dxf(folhas, path, esc_planta, janelas):
         vp = lay.add_viewport(center=(f.W / 2, f.H / 2), size=(f.W, f.H),
                               view_center_point=(Xs + f.W / 2 * esc_planta, Ys + f.H / 2 * esc_planta), view_height=f.H * esc_planta)
         vp.dxf.layer = 'VIEWPORT'
+        lay.dxf_layout.dxf.taborder = k + 1
     doc.layouts.rename('Layout1', 'FOLHA_01')
     Xs, Ys = janelas[0]
     doc.set_modelspace_vport(height=folhas[0].H * esc_planta * 1.05,
