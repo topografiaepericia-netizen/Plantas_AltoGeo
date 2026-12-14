@@ -67,6 +67,7 @@ SEM_MEMORIAL = ('declividade', 'volumetria')
 from types import SimpleNamespace                # noqa: E402
 from servidor import externos as ext            # noqa: E402
 from servidor import chat                        # noqa: E402
+from servidor import regras                      # noqa: E402
 import datetime                                  # noqa: E402
 import threading                                 # noqa: E402
 
@@ -290,6 +291,12 @@ async def gerar(levantamento: UploadFile = File(...), config: str = Form(...), s
     if situacao is not None and situacao.filename:
         cfg['situacao_img'] = os.path.basename(await _salvar(situacao, pasta, 'situacao', EXT_IMG))
     cfg.pop('saida', None)
+    try:                                                     # correções gravadas do profissional que viram padrão
+        cfg, aplicados = regras.aplicar_padroes(cfg, regras.do_profissional(cfg), chat.aplicar, chat.permitido_padrao)
+        if aplicados:
+            cfg['regras_aplicadas'] = aplicados
+    except Exception:                                        # noqa: BLE001
+        pass
     return await _gerar_job(job, pasta, cfg)
 
 
@@ -381,6 +388,9 @@ def _gerar_sync(job, pasta, cfg):
         pr = (PranchaDeclividade(cfg, pasta) if fin == 'declividade' else PranchaVolumetria(cfg, pasta) if fin == 'volumetria'
               else PranchaCadastral(cfg, pasta) if fin in CAD_FIN else Prancha(cfg, pasta))
         pdf, dxf, rel = pr.gerar(saida, 'prancha')
+    if cfg.get('regras_aplicadas'):
+        rel['conferencias'].append('Padrões gravados do profissional aplicados: ' + '; '.join(cfg['regras_aplicadas']))
+        json.dump(rel, open(os.path.join(saida, 'prancha_conferencias.json'), 'w'), ensure_ascii=False, indent=1)
     _previa(pdf, os.path.join(pasta, 'previa.jpg'))
     _salvar_dados_memorial(pr, os.path.join(pasta, 'saida', 'dados_memorial.json'))
     try:                                                     # Google Earth: mesmas coordenadas da tabela analítica
@@ -480,10 +490,16 @@ async def chat_prancha(job: str, mensagem: str = Form(''), anexos: list[UploadFi
     lados = [dict(de=l['v'], para=l['to'], dist=round(l['dist'], 2), az=round(l['az'], 6), confrontante=l.get('conf'), doc=l.get('conf_doc'))
              for l in dm['per']['lados']] + [{'area_m2': round(dm['per']['area'], 2), 'perimetro_m': round(dm['per']['perimetro'], 2)}]
 
+    fin = cfg.get('finalidade') or 'planialtimetrico'
+    reg = SimpleNamespace(
+        texto=lambda: regras.para_prompt(regras.do_profissional(cfg), fin),
+        gravar=lambda t, f, p: regras.gravar(cfg, t, f, p, validar=chat.permitido_padrao),
+        esquecer=lambda n: regras.esquecer(cfg, n))
+
     def _fazer():
         blocos, av = chat.blocos_anexos(arqs, leitor.ler) if arqs else ([], [])
         texto, h2, c2, res = chat.conversar(hist, msg + (('\n(Avisos dos anexos: ' + '; '.join(av) + ')') if av else ''), cfg, rel, lados,
-                                            lambda c: _gerar_sync(job, d, c), anexos=blocos)
+                                            lambda c: _gerar_sync(job, d, c), anexos=blocos, regras=reg)
         return texto, chat.limpar_historico(h2), c2, res
     try:
         texto, hist2, cfg2, resultado = await run_in_threadpool(_fazer)

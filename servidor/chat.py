@@ -19,7 +19,7 @@ MAX_VOLTAS = 6
 # campos que o chat pode alterar (caminho com pontos; índice numérico para listas)
 PERMITIDOS = ('carimbo.', 'confrontantes.', 'levantamento_info.', 'recuo.', 'esquina.rua', 'secao.', 'responsavel.',
               'escala', 'equidistancia', 'mestra', 'titulo', 'local_linha', 'normas', 'notas_extra', 'rn', 'dreno', 'dreno_nome',
-              'finalidade_memorial', 'carimbo_titulo', 'carimbo_subtitulo', 'excluir_mdt', 'perimetro')
+              'finalidade_memorial', 'carimbo_titulo', 'carimbo_subtitulo', 'excluir_mdt', 'perimetro', 'folha', 'folha2')
 
 SISTEMA = """Você é o assistente técnico do Geoprancha: um engenheiro agrimensor perito, de excelência,
 atento a cada detalhe de norma, número e layout. Fala português do Brasil, técnico e objetivo, sem enrolação.
@@ -34,6 +34,15 @@ Regras invioláveis:
   Depois, diga em 1–3 frases o que mudou e o resultado das conferências (erros que bloqueiam, avisos importantes).
 - Se o pedido for análise, responda com base nos dados da prancha (números, erros, avisos, conferências) e aponte riscos técnicos.
 - Se o pedido não puder ser feito pelo sistema (ex.: mover um texto específico na folha), diga claramente que ainda não é possível.
+- TUDO o que o profissional corrigir e que valha para os próximos trabalhos (padrão de layout, desenho, texto, nome de peça,
+  norma, cálculo, escolha técnica, jeito de apresentar) tem de ser gravado na hora com gravar_regra, nas palavras dele, para ele
+  nunca mais precisar corrigir. Diga em 1 frase que ficou gravado. Dado só deste trabalho (nome, documento, matrícula, uma medida)
+  não vira regra. Se não estiver claro se vale para sempre, pergunte. Quando a regra for um valor fixo de campo configurável
+  (ex.: levantamento_info.datum_vertical, normas, mestra, equidistancia), mande também em padrao, para ser aplicada sozinha.
+  Se ele pedir para esquecer uma regra, use esquecer_regra com o número da lista.
+- As REGRAS GRAVADAS DESTE PROFISSIONAL (lista abaixo) valem sempre. Depois de refazer a prancha, faça a revisão tripla
+  contra elas e contra as normas: 1) layout (textos, quadros, alinhamento, folha), 2) cálculos e números (áreas, distâncias,
+  azimutes, soma dos ângulos), 3) arquivos (PDF e DXF com as mesmas informações). Aponte qualquer regra que a prancha não cumpre.
 - O profissional pode anexar fotos, PDFs (matrícula, planta assinada, ART), Word, TXT/CSV e levantamentos DXF/KML/KMZ. Leia o anexo
   com atenção e use os dados dele EXATAMENTE como estão (copie, não arredonde). Para preencher campos a partir de um documento
   (ex.: proprietário e matrícula de uma certidão), mostre o que vai preencher e aplique. Se o anexo divergir da prancha
@@ -46,7 +55,7 @@ confrontantes.N.nome / confrontantes.N.doc (N = índice do lado, 0 = V01–V02);
 levantamento_info.metodo / .data / .base / .precisao / .datum_vertical;
 recuo.dist_eixo / recuo.afastamento / recuo.fonte; esquina.rua; secao.testada_frac / secao.fundos_frac (posição da seção A-A, 0 a 1);
 responsavel.nome / .titulo / .registro / .empresa / .contato (RT que assina; nome, título e registro são obrigatórios e nunca podem ficar vazios);
-escala (ex.: 250), equidistancia (m), mestra (m), titulo, local_linha, normas, notas_extra (lista de textos), rn, dreno, dreno_nome,
+folha (A3, A2, A1 ou A0; vazio = automática), escala (ex.: 250), equidistancia (m), mestra (m), titulo, local_linha, normas, notas_extra (lista de textos), rn, dreno, dreno_nome,
 finalidade_memorial, excluir_mdt (lista de pontos fora do MDT), perimetro (lista de pontos em sentido horário a partir da frente)."""
 
 FERRAMENTAS = [
@@ -54,6 +63,15 @@ FERRAMENTAS = [
      'input_schema': {'type': 'object', 'properties': {'alteracoes': {'type': 'array', 'items': {'type': 'object', 'properties': {
          'campo': {'type': 'string', 'description': 'caminho com pontos, ex.: carimbo.proprietario ou confrontantes.2.nome'},
          'valor': {'description': 'novo valor (texto, número ou lista)'}}, 'required': ['campo', 'valor']}}}, 'required': ['alteracoes']}},
+    {'name': 'gravar_regra', 'description': 'Grava uma correção do profissional como regra dele, que vale nos próximos trabalhos.',
+     'input_schema': {'type': 'object', 'properties': {
+         'texto': {'type': 'string', 'description': 'a regra em 1 frase, nas palavras do profissional'},
+         'finalidade': {'type': 'string', 'description': 'todas (padrão) ou a finalidade a que se aplica: planialtimetrico, planimetrico, desmembramento, usucapiao, retificacao, unificacao, declividade, volumetria'},
+         'padrao': {'type': 'array', 'description': 'opcional: campos configuráveis com valor fixo para aplicar sozinho nas próximas pranchas',
+                    'items': {'type': 'object', 'properties': {'campo': {'type': 'string'}, 'valor': {}}, 'required': ['campo', 'valor']}}},
+         'required': ['texto']}},
+    {'name': 'esquecer_regra', 'description': 'Apaga uma regra gravada, pelo número da lista de regras.',
+     'input_schema': {'type': 'object', 'properties': {'numero': {'type': 'integer'}}, 'required': ['numero']}},
     {'name': 'refazer_prancha', 'description': 'Refaz a prancha com a configuração atual, roda todas as conferências e devolve o resultado.',
      'input_schema': {'type': 'object', 'properties': {}}},
 ]
@@ -63,9 +81,22 @@ def ativo():
     return bool(os.environ.get('ANTHROPIC_API_KEY'))
 
 
-def _chamar(mensagens, contexto):
+def permitido(campo):
+    return any(campo == p.rstrip('.') or (p.endswith('.') and campo.startswith(p)) for p in PERMITIDOS)
+
+
+# dados de cada trabalho não viram padrão de regra (só valores fixos de apresentação, norma e método)
+NAO_PADRAO = ('perimetro', 'confrontantes', 'carimbo.', 'responsavel.', 'excluir_mdt', 'secao.', 'rn', 'dreno', 'esquina.', 'recuo.')
+
+
+def permitido_padrao(campo):
+    return permitido(campo) and not any(campo == x.rstrip('.') or campo.startswith(x) for x in NAO_PADRAO)
+
+
+def _chamar(mensagens, contexto, regras_txt=''):
     corpo = {'model': os.environ.get('ANTHROPIC_MODEL', 'claude-sonnet-5-5'), 'max_tokens': 1500,
-             'system': SISTEMA + '\n\nDADOS ATUAIS DA PRANCHA (JSON):\n' + contexto, 'tools': FERRAMENTAS, 'messages': mensagens}
+             'system': SISTEMA + '\n\nREGRAS GRAVADAS DESTE PROFISSIONAL (seguir sempre):\n' + (regras_txt or '(nenhuma regra gravada ainda)')
+             + '\n\nDADOS ATUAIS DA PRANCHA (JSON):\n' + contexto, 'tools': FERRAMENTAS, 'messages': mensagens}
     req = urllib.request.Request(API, data=json.dumps(corpo).encode(), method='POST', headers={
         'x-api-key': os.environ['ANTHROPIC_API_KEY'].strip(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'})
     try:
@@ -84,7 +115,10 @@ def aplicar(cfg, alteracoes):
         if campo == 'escala' and valor not in (100, 200, 250, 500, 750, 1000, 1500, 2000, 2500, 5000):
             msgs.append('Escala fora da série padrão (100, 200, 250, 500, 750, 1000, 1500, 2000, 2500, 5000).')
             continue
-        if not any(campo == p.rstrip('.') or campo.startswith(p) for p in PERMITIDOS):
+        if campo == 'folha' and valor not in (None, '', 'A3', 'A2', 'A1', 'A0'):
+            msgs.append('Folha deve ser A3, A2, A1 ou A0 (vazio = automática).')
+            continue
+        if not permitido(campo):
             msgs.append(f'Campo não permitido: {campo}')
             continue
         partes = campo.split('.')
@@ -210,13 +244,15 @@ def e_mensagem_do_usuario(m):
     return not any(b.get('type') == 'tool_result' for b in m['content'])
 
 
-def conversar(historico, mensagem, cfg, rel, lados, refazer, anexos=None):
-    """historico: lista de mensagens da API; refazer(cfg) -> (rel, resultado). Devolve (texto, historico, cfg, resultado|None)."""
+def conversar(historico, mensagem, cfg, rel, lados, refazer, anexos=None, regras=None):
+    """historico: lista de mensagens da API; refazer(cfg) -> (rel, resultado). regras: objeto com texto() -> lista para o
+    prompt, gravar(texto, finalidade, padrao) -> (ok, msg) e esquecer(numero) -> (ok, msg).
+    Devolve (texto, historico, cfg, resultado|None)."""
     conteudo = (anexos or []) + [{'type': 'text', 'text': mensagem}] if anexos else mensagem
     msgs = historico + [{'role': 'user', 'content': conteudo}]
     resultado = None
     for _ in range(MAX_VOLTAS):
-        r = _chamar(msgs, contexto(cfg, rel, lados))
+        r = _chamar(msgs, contexto(cfg, rel, lados), regras.texto() if regras else '')
         msgs.append({'role': 'assistant', 'content': r['content']})
         usos = [b for b in r['content'] if b.get('type') == 'tool_use']
         if not usos:
@@ -227,6 +263,15 @@ def conversar(historico, mensagem, cfg, rel, lados, refazer, anexos=None):
             if u['name'] == 'alterar_config':
                 cfg, m = aplicar(cfg, u['input'].get('alteracoes', []))
                 res.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': 'Aplicado: ' + '; '.join(m)})
+            elif u['name'] in ('gravar_regra', 'esquecer_regra'):
+                if regras is None:
+                    ok, m = False, 'Gravação de regras indisponível aqui.'
+                elif u['name'] == 'gravar_regra':
+                    i = u['input']
+                    ok, m = regras.gravar(i.get('texto', ''), i.get('finalidade') or 'todas', i.get('padrao') or [])
+                else:
+                    ok, m = regras.esquecer(u['input'].get('numero'))
+                res.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': m, **({} if ok else {'is_error': True})})
             elif u['name'] == 'refazer_prancha':
                 try:
                     rel, resultado = refazer(cfg)
