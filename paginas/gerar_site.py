@@ -2,6 +2,8 @@
 
 Rodar:  python paginas/gerar_site.py
 Saída:  paginas/publico/*.html, robots.txt, sitemap.xml
+A página inicial vem pronta de paginas/fonte/inicio.html (landing de conversão);
+o script só acrescenta nela os dados estruturados (JSON-LD) antes do </head>.
 As páginas são HTML estático (rápidas, sem JavaScript) servidas pelo servidor/app.py.
 """
 import html
@@ -13,6 +15,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 SAIDA = os.path.join(AQUI, 'publico')
 DATA = '2026-12-14'
 APP = '/app?perfil=profissional'
+INICIO = os.path.join(AQUI, 'fonte', 'inicio.html')
 
 # ------------------------------------------------------------------ páginas
 # slug '' = página inicial. Cada página tem uma busca principal (titulo/h1) e buscas próximas no texto.
@@ -313,7 +316,7 @@ def jsonld(p):
         blocos.append({'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': [
             {'@type': 'ListItem', 'position': 1, 'name': 'Geoprancha', 'item': DOMINIO + '/'},
             {'@type': 'ListItem', 'position': 2, 'name': p['menu'], 'item': url(p)}]})
-    if p.get('faq'):
+    if p.get('faq') and p['slug']:  # na inicial a landing tem perguntas próprias; FAQPage precisa bater com o texto visível
         blocos.append({'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [
             {'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': r}} for q, r in p['faq']]})
     return ''.join('<script type="application/ld+json">' + json.dumps(b, ensure_ascii=False).replace('</', '<\\/') + '</script>' for b in blocos)
@@ -375,12 +378,22 @@ def pagina(p):
 """
 
 
+def pagina_inicial(p):
+    """Landing de conversão (paginas/fonte/inicio.html) com o JSON-LD da inicial."""
+    with open(INICIO, encoding='utf-8') as f:
+        doc = f.read()
+    if 'application/ld+json' not in doc:
+        assert doc.count('</head>') == 1, 'inicio.html precisa ter um único </head>'
+        doc = doc.replace('</head>', jsonld(p) + '\n</head>')
+    return doc
+
+
 def main():
     os.makedirs(SAIDA, exist_ok=True)
     for p in PAGINAS:
         nome = (p['slug'] or 'index') + '.html'
         with open(os.path.join(SAIDA, nome), 'w', encoding='utf-8') as f:
-            f.write(pagina(p))
+            f.write(pagina_inicial(p) if not p['slug'] else pagina(p))
     with open(os.path.join(SAIDA, 'robots.txt'), 'w', encoding='utf-8') as f:
         f.write(f'User-agent: *\nDisallow: /api/\n\nSitemap: {DOMINIO}/sitemap.xml\n')
     itens = ''.join(f'<url><loc>{url(p)}</loc><lastmod>{DATA}</lastmod></url>' for p in PAGINAS)
