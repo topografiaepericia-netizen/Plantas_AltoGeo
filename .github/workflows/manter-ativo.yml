@@ -1,0 +1,18 @@
+# Acorda o servidor do Geoprancha 1 vez por dia; ao acordar, ele grava um "pulso" no banco do Supabase
+# para o projeto grátis não ser pausado por falta de uso (o Supabase pausa após ~7 dias sem atividade no banco).
+name: manter-ativo
+on:
+  schedule:
+    - cron: '17 11 * * *'   # todo dia às 08:17 (Brasília)
+  workflow_dispatch: {}
+jobs:
+  pulso:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Acordar o servidor e registrar atividade no banco
+        run: |
+          for i in 1 2 3; do
+            curl -fsS -m 90 https://altogeo-motor.onrender.com/api/saude && exit 0
+            sleep 30
+          done
+          exit 1

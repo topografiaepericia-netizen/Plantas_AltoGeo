@@ -47,6 +47,19 @@ def _sb():
     return url, {'Authorization': f'Bearer {key}', 'apikey': key}   # chave antiga service_role (JWT)
 
 
+def pulso_banco():
+    """atividade real no banco do Supabase (o plano grátis pausa o projeto após ~7 dias sem uso do banco):
+    grava a hora atual na tabela 'pulso' (1 linha só). Devolve True se o banco respondeu."""
+    if not armazem_ativo():
+        return False
+    import datetime
+    url, h = _sb()
+    h = dict(h, **{'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates'})
+    st, _ = _req('POST', f'{url}/rest/v1/pulso?on_conflict=id', h,
+                 dados={'id': 1, 'em': datetime.datetime.now(datetime.timezone.utc).isoformat()}, timeout=20)
+    return st in (200, 201, 204)
+
+
 def armazem_preparar():
     """cria o bucket privado 'trabalhos' se ainda não existir"""
     if not armazem_ativo():

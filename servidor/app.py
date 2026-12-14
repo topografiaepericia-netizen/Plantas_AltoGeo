@@ -224,8 +224,20 @@ def _autorizado(request: Request, job_dir: str) -> bool:
 
 
 # ------------------------------------------------------------------ rotas
+_PULSO = {'ultimo': 0.0}
+
+
+def _pulsar():
+    """no máximo 1 vez a cada 6 h: mantém o Supabase ativo (o plano grátis pausa sem uso do banco)"""
+    if time.time() - _PULSO['ultimo'] < 6 * 3600:
+        return
+    _PULSO['ultimo'] = time.time()
+    threading.Thread(target=ext.pulso_banco, daemon=True).start()
+
+
 @app.get('/api/saude')
 def saude():
+    _pulsar()
     return {'ok': True, 'servico': 'geoprancha'}
 
 
