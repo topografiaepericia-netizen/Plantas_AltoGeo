@@ -29,6 +29,9 @@ def _req(metodo, url, headers=None, dados=None, bruto=None, timeout=30):
             return resp.status, resp.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
+    except (urllib.error.URLError, OSError) as e:        # sem rede/DNS/tempo esgotado: devolve 0, quem chamou decide (nunca derruba o pedido)
+        print(f'[externos] falha de conexão {metodo} {url.split("?")[0][:80]}: {e}', flush=True)
+        return 0, str(e).encode()
 
 
 # ------------------------------------------------------------------ Supabase Storage
