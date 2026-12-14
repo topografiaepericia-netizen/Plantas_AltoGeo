@@ -1,4 +1,4 @@
-"""Motor da prancha planialtimétrica – Gerador de Plantas ALTO GEO (folha 01, A3).
+"""Motor da prancha planialtimétrica – Gerador de Plantas ALTO GEO (folha 01 planta, folha 02 perfil e vistas 3D; A3 a A0).
 
 Uso:  python -m motor.planialt config.json
 Entrada: levantamento (DXF/TXT/KML/KMZ, via leitor.py) + config JSON com os dados que o agrimensor informou.
@@ -25,6 +25,8 @@ from motor.mdt import MDT                       # noqa: E402
 AP = '[A PREENCHER]'
 RED = (220, 0, 0)
 ESCALAS = (100, 200, 250, 500, 750, 1000, 1500, 2000, 2500, 5000)
+FOLHAS_P = {'A3': (420.0, 297.0), 'A2': (594.0, 420.0), 'A1': (841.0, 594.0), 'A0': (1189.0, 841.0)}
+LARG_COLUNA = {'A3': 122.0, 'A2': 140.0, 'A1': 160.0, 'A0': 180.0}
 
 EMPRESA = ['CRISTIANO CAVALHEIRO ASSESSORIA TOPOGRAFIA E PERÍCIA RURAL LTDA', 'CNPJ nº 51.081.090/0001-23',
            'Rua 222, nº 357, Meia Praia, Itapema/SC', 'Rua General Portinho, nº 2087, Centro, Cachoeira do Sul/RS',
@@ -107,24 +109,65 @@ class Prancha:
         return float(item[0]), float(item[1]), (float(item[2]) if len(item) > 2 else None)
 
     # ================================================================== prancha
+    def _folha_escolhida(self):
+        """folha pedida pelo profissional (A3 a A0) ou automática: A3, e folha maior quando a tabela analítica
+        não deixa espaço para a planta (regra do caso Vortex)"""
+        pedida = str(self.cfg.get('folha') or '').upper()
+        if pedida in FOLHAS_P:
+            return pedida
+        if pedida:
+            self.rel['avisos'].append(f'Folha {pedida} não disponível no planialtimétrico (A3, A2, A1 ou A0); usada a automática.')
+        for nome in ('A3', 'A2', 'A1', 'A0'):
+            W, H = FOLHAS_P[nome]
+            if H - 10.0 - (10.0 + self._altura_tabela() + 5.0) >= 170.0:
+                return nome
+        return 'A0'
+
+    def _altura_tabela(self):
+        return max(47.0, 6.0 + (len(self.V) + 1) * 4.6 + 8.0)
+
     def montar(self):
-        c = self.cfg
-        F = Folha(420.0, 297.0, 'FOLHA 01')
+        nome = self._folha_escolhida()
+        W, H = FOLHAS_P[nome]
+        self.folha_nome, self.W, self.H = nome, W, H
+        F = Folha(W, H, 'FOLHA 01')
         self.F = F
-        F.rect(0, 0, 420, 297, 'PRANCHA_LINHAS')
-        F.rect(25, 10, 410, 287, 'PRANCHA_MOLDURA')
-        self.FR = (25.0, 62.0, 283.0, 287.0)
+        self.MOLD = box(25, 10, W - 10, H - 10)
+        F.rect(0, 0, W, H, 'PRANCHA_LINHAS')
+        F.rect(25, 10, W - 10, H - 10, 'PRANCHA_MOLDURA')
+        self.RC1 = W - 10.0
+        self.RC0 = self.RC1 - LARG_COLUNA[nome]
+        self.TB = (25.0, 10.0, self.RC0 - 5.0, 10.0 + self._altura_tabela())
+        self.FR = (25.0, self.TB[3] + 5.0, self.RC0 - 5.0, H - 10.0)
         self.BAND = 17.0
+        self._caixas_coluna()
         self._escala_e_janela()
         self._planta()
         self._tabela()
-        self.RC0, self.RC1 = 288.0, 410.0
         self._situacao()
         self._confrontacoes()
         self._convencoes()
         self._notas()
-        self._carimbo('01/01 – A3')
+        self.n_folhas = 2 if self.cfg.get('folha2', True) else 1
+        self._carimbo(f'01/{self.n_folhas:02d} - {nome}')
         self._conferir_layout()
+        if self.n_folhas == 2:
+            from motor import folha2
+            folha2.montar(self)
+
+    def _caixas_coluna(self):
+        """quadros da coluna da direita, de baixo para cima; a sobra das folhas maiores vai para notas,
+        convenções, confrontações e, principalmente, para a imagem de situação"""
+        RC0, RC1, H = self.RC0, self.RC1, self.H
+        extra = H - 297.0
+        self.KB = (RC0, 10.0, RC1, 96.0)
+        nb1 = 101.0 + 46.0 + extra * 0.22
+        self.NB = (RC0, 101.0, RC1, nb1)
+        vb1 = nb1 + 5.0 + 33.0 + extra * 0.08
+        self.VB = (RC0, nb1 + 5.0, RC1, vb1)
+        cb1 = vb1 + 5.0 + 23.0 + extra * 0.12
+        self.CB = (RC0, vb1 + 5.0, RC1, cb1)
+        self.LB = (RC0, cb1 + 5.0, RC1, H - 10.0)
 
     # ---------------------------------------------------------------- escala e janela
     def _escala_e_janela(self):
@@ -405,11 +448,27 @@ class Prancha:
         F, c = self.F, self.cfg
         sc = c.get('secao')
         self.SEC = None
-        if not sc:
-            return
         V = self.V
-        a = np.array([V[0]['E'], V[0]['N']]) + (np.array([V[1]['E'], V[1]['N']]) - np.array([V[0]['E'], V[0]['N']])) * sc['testada_frac']
-        b = np.array([V[3]['E'], V[3]['N']]) + (np.array([V[2]['E'], V[2]['N']]) - np.array([V[3]['E'], V[3]['N']])) * sc['fundos_frac']
+        if sc and len(V) >= 4:
+            a = np.array([V[0]['E'], V[0]['N']]) + (np.array([V[1]['E'], V[1]['N']]) - np.array([V[0]['E'], V[0]['N']])) * sc['testada_frac']
+            b = np.array([V[3]['E'], V[3]['N']]) + (np.array([V[2]['E'], V[2]['N']]) - np.array([V[3]['E'], V[3]['N']])) * sc['fundos_frac']
+        elif c.get('folha2', True):
+            # seção não marcada: do meio da testada, perpendicular a ela, até os fundos (posição presumida, ajustável pelo chat)
+            a = (np.array([V[0]['E'], V[0]['N']]) + np.array([V[1]['E'], V[1]['N']])) / 2
+            t = np.array([V[1]['E'] - V[0]['E'], V[1]['N'] - V[0]['N']])
+            nrm = np.array([-t[1], t[0]]) / np.linalg.norm(t)
+            if not self.LOT.buffer(1e-6).contains(Point(*(a + nrm * 0.05))):
+                nrm = -nrm
+            h = LineString([tuple(a + nrm * 1e-3), tuple(a + nrm * 1e5)]).intersection(self.LOT.exterior)
+            pts = [h] if h.geom_type == 'Point' else [q for q in getattr(h, 'geoms', []) if q.geom_type == 'Point']
+            if not pts:
+                return
+            q = min(pts, key=lambda q: q.distance(Point(*a)))
+            b = np.array([q.x, q.y])
+            self.rel['presumidos'].append('Seção A-A presumida: do meio da testada até os fundos, perpendicular à frente '
+                                          '(para mudar, informe secao.testada_frac e secao.fundos_frac).')
+        else:
+            return
         sd = (a - b) / np.linalg.norm(a - b)
         ini = b
         fim = a
@@ -836,7 +895,7 @@ class Prancha:
     # ================================================================== tabela analítica
     def _tabela(self):
         F = self.F
-        TB = (25.0, 10.0, 283.0, 57.0)
+        TB = self.TB
         y = _quadro(F, *TB, 'TABELA ANALÍTICA – PERÍMETRO DO TERRENO')
         cols = [('Vértice', 11), ('Latitude', 23), ('Longitude', 23), ('Coord. N (Y)', 19), ('Coord. E (X)', 17), ('Altitude', 12), ('Para', 9),
                 ('Azimute', 15), ('Rumo', 19), ('Distância', 14), ('Âng. int.', 15), ('Fator K', 16)]
@@ -880,7 +939,7 @@ class Prancha:
     # ================================================================== coluna direita
     def _situacao(self):
         F, c = self.F, self.cfg
-        LB = (self.RC0, 218.0, self.RC1, 287.0)
+        LB = self.LB
         y = _quadro(F, *LB, 'PLANTA DE SITUAÇÃO E LOCALIZAÇÃO')
         x0, y0, x1, y1 = LB[0] + 2.5, LB[1] + 6, LB[2] - 2.5, y - 2.5
         img = c.get('situacao_img')
@@ -907,7 +966,7 @@ class Prancha:
 
     def _confrontacoes(self):
         F = self.F
-        CB = (self.RC0, 190.0, self.RC1, 213.0)
+        CB = self.CB
         y = _quadro(F, *CB, 'CONFRONTAÇÕES') - 3.0
         n = len(self.per['lados'])
         dy = min(3.4, (y - CB[1] - 1.5) / max(n, 1))
@@ -922,7 +981,7 @@ class Prancha:
 
     def _convencoes(self):
         F = self.F
-        VB = (self.RC0, 152.0, self.RC1, 185.0)
+        VB = self.VB
         y = _quadro(F, *VB, 'CONVENÇÕES') - 3.4
         it = [('lin', 'PERIMETRO', 'Perímetro do terreno'), ('vert', None, 'Vértice do perímetro')]
         if 'alinhamento' in self.via:
@@ -991,7 +1050,7 @@ class Prancha:
 
     def _notas(self):
         F, c = self.F, self.cfg
-        NB = (self.RC0, 101.0, self.RC1, 147.0)
+        NB = self.NB
         y = _quadro(F, *NB, 'NOTAS') - 2.2
         notas = list(self.notas_auto())
         NW = self.RC1 - self.RC0 - 6
@@ -1170,9 +1229,12 @@ class Prancha:
         self.montar()
         pdf = os.path.join(saida_dir, nome + '.pdf')
         dxf = os.path.join(saida_dir, nome + '.dxf')
-        self.F.pdf(pdf)
+        folhas = [self.F] + ([self.F2] if getattr(self, 'F2', None) is not None else [])
+        self.F.pdf(pdf, extra_pages=tuple(folhas[1:]))
         E0, N0, x0, y0, s = self.F.janela
-        salvar_dxf([self.F], dxf, s, [(E0 - x0 * s, N0 - y0 * s)])
+        Xs, Ys = E0 - x0 * s, N0 - y0 * s
+        janelas = [(Xs + k * (self.W + 50.0) * s, Ys) for k in range(len(folhas))]   # folha 02 ao lado da 01 no DXF
+        salvar_dxf(folhas, dxf, s, janelas)
         rel = os.path.join(saida_dir, nome + '_conferencias.json')
         json.dump(self.rel, open(rel, 'w'), ensure_ascii=False, indent=1)
         return pdf, dxf, self.rel

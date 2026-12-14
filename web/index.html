@@ -126,7 +126,7 @@ body.corretor .a_naoCor{display:none}
   <button type="button" class="trocaPerfil" data-troca>Sou profissional da topografia</button></p>
 </div>
 <h1>Novo trabalho</h1>
-<p class="sub">Fase de testes. Disponíveis: planialtimétrico em A3, locação de obra (encaixe de projeto) e imóvel rural pelas regras do INCRA (planta, memorial e planilha do SIGEF). As outras finalidades e formatos entram nas próximas etapas.</p>
+<p class="sub">Fase de testes. Disponíveis: plantas em folha A3, A2, A1 ou A0 (o planialtimétrico com folha 2 de perfil e vistas 3D), locação de obra (encaixe de projeto) e imóvel rural pelas regras do INCRA (planta, memorial e planilha do SIGEF). As outras finalidades e formatos entram nas próximas etapas.</p>
 
 <div id="matBox" class="card" style="margin-bottom:14px;border:2px solid var(--marca2)">
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
@@ -806,7 +806,13 @@ FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.clas
     $('fluxoLoc').style.display = modo === 'locacao' ? 'block' : 'none'; $('fluxoSigef').style.display = modo === 'sigef' ? 'block' : 'none'; $('fluxoAval').style.display = modo === 'aval' ? 'block' : 'none';
     $('formatos').style.display = (modo === 'sigef' || modo === 'aval') ? 'none' : ''; $('resultado').style.display = 'none'; };
   $('finalidades').appendChild(d); });
-['A4', 'A3', 'A2', 'A1', 'A0'].forEach(f => { const d = document.createElement('div'); d.className = 'opc' + (f === 'A3' ? ' sel' : ' off'); d.style.minWidth = '70px'; d.innerHTML = `<b>${f}</b><span>${f === 'A3' ? 'disponível' : 'em breve'}</span>`; $('formatos').appendChild(d); });
+// folha: automática (o sistema escolhe pelo tamanho do imóvel e da tabela) ou A3 a A0 pedida pelo profissional
+let folhaSel = '';
+[['', 'Automática', 'pelo tamanho'], ['A3', 'A3', '420 x 297'], ['A2', 'A2', '594 x 420'], ['A1', 'A1', '841 x 594'], ['A0', 'A0', '1189 x 841'], ['A4', 'A4', 'em breve']].forEach(([f, t, s]) => {
+  const d = document.createElement('div'); const on = f !== 'A4';
+  d.className = 'opc' + (f === '' ? ' sel' : on ? '' : ' off'); d.style.minWidth = '70px'; d.innerHTML = `<b>${t}</b><span>${s}</span>`;
+  if (on) d.onclick = () => { [...$('formatos').children].forEach(x => x.classList.remove('sel')); d.classList.add('sel'); folhaSel = f; };
+  $('formatos').appendChild(d); });
 
 // ------------------------------------------------------------------ Matrícula → Google Earth
 let MAT = null;
@@ -971,7 +977,8 @@ $('btnGerar').onclick = async () => {
   const [epsg, fuso, mc] = $('c_fuso').value.split('|');
   const v = id => $(id).value.trim() || null;
   const cfg = Object.assign({
-    epsg: +epsg, fuso, mc, perimetro: ordem, escala: finPlanta === 'planialtimetrico' ? 250 : undefined,
+    epsg: +epsg, fuso, mc, perimetro: ordem, escala: finPlanta === 'planialtimetrico' && (folhaSel === '' || folhaSel === 'A3') ? 250 : undefined,
+    folha: folhaSel || undefined,
     confrontantes: [...$('tbConf').querySelectorAll('tr')].map(tr => ({ nome: tr.querySelector('.cn').value.trim() || null, doc: tr.querySelector('.cd').value.trim(),
       matricula: tr.querySelector('.cm').value.trim(), cns: tr.querySelector('.cc').value.trim() })),
     rn: v('c_rn'), local_linha: v('c_local'),

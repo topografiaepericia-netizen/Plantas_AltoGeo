@@ -145,7 +145,15 @@ class PranchaRural(Prancha):
         x0, y0, x1, y1 = self.LOT.bounds
         alvo = self._escala_alvo()
         escolha = None
-        for nome, W, H in self.FOLHAS:
+        # folha pedida pelo profissional: só ela (antes a escolha automática podia parar numa folha menor)
+        pedida = str(self.cfg.get('folha') or '').upper()
+        nomes = [f[0] for f in self.FOLHAS]
+        folhas = self.FOLHAS
+        if pedida and pedida in nomes:
+            folhas = tuple(f for f in self.FOLHAS if f[0] == pedida)
+        elif pedida:
+            self.rel['avisos'].append(f'Folha {pedida} não disponível para esta finalidade ({", ".join(nomes)}); usada a automática.')
+        for nome, W, H in folhas:
             LX1 = W - 174.0
             base_tab = 10.0 + 47.0 + 5.0 + (43.0 if assin else 0.0)
             topo_tab = base_tab + h_tab
@@ -158,6 +166,10 @@ class PranchaRural(Prancha):
                 escolha = (nome, W, H, LX1, base_tab, topo_tab, FR, esc)
                 if esc <= alvo or self.cfg.get('folha') == nome:
                     break
+        if not escolha and folhas is not self.FOLHAS:
+            self.rel['avisos'].append(f'O imóvel não cabe na folha {pedida} numa escala padrão; usada a folha automática.')
+            self.cfg.pop('folha', None)
+            return self.montar()
         if not escolha:
             raise ValueError('O imóvel não cabe em folha A0 numa escala padrão.')
         if escolha[7] > alvo:

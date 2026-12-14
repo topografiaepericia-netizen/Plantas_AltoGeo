@@ -41,6 +41,12 @@ CAMADAS = {
     'NORTE': (7, (0, 0, 0), 0.18, None), 'ESCALA_GRAFICA': (7, (0, 0, 0), 0.13, None),
     'SITUACAO': (8, (0, 0, 0), 0.13, None), 'SECAO': (5, (31, 63, 191), 0.25, 'TRACO_PONTO'),
     'SECAO_TEXTO': (5, (31, 63, 191), 0.18, None),
+    'PERFIL': (5, (31, 63, 191), 0.35, None), 'PERFIL_TERRA': (8, (236, 222, 196), 0.0, None),
+    'PERFIL_GRADE': (9, (190, 190, 190), 0.05, None), 'PERFIL_TEXTO': (7, (0, 0, 0), 0.13, None),
+    'PERFIL_FEICAO': (8, (90, 90, 90), 0.09, 'TRACEJADA'),
+    'VISTA3D_SUPERFICIE': (3, (120, 175, 90), 0.0, None), 'VISTA3D_LATERAL': (33, (150, 105, 65), 0.0, None),
+    'VISTA3D_CURVA_M': (32, (70, 40, 15), 0.13, None), 'VISTA3D_CURVA_I': (33, (110, 75, 40), 0.05, None),
+    'VISTA3D_ESTRATO': (33, (95, 62, 35), 0.05, None), 'VISTA3D_PERIMETRO': (1, (220, 0, 0), 0.35, None), 'VISTA3D_SECAO': (5, (31, 63, 191), 0.3, None),
 }
 DASH = {'TRACO_PONTO': [3.0, 0.8, 0.4, 0.8], 'TRACEJADA': [1.6, 0.8], 'PONTILHADA': [0.4, 0.6]}
 
@@ -95,11 +101,12 @@ class Folha:
     def circle(self, c, r, lay, fill=None, **kw):
         self.prims.append(dict(t='ci', c=tuple(c), r=r, lay=lay, fill=fill, **kw))
 
-    def hatch(self, rings, lay, rgb, alpha=1.0):
-        """rings: lista de anéis (o 1º externo, demais furos)"""
+    def hatch(self, rings, lay, rgb, alpha=1.0, borda=False):
+        """rings: lista de anéis (o 1º externo, demais furos); borda: contorno fino da mesma cor no PDF
+        (evita frestas claras entre faces vizinhas das vistas 3D)"""
         rings = [[tuple(p) for p in r] for r in rings if len(r) >= 3]
         if rings:
-            self.prims.append(dict(t='ha', rings=rings, lay=lay, rgb=rgb, alpha=alpha))
+            self.prims.append(dict(t='ha', rings=rings, lay=lay, rgb=rgb, alpha=alpha, borda=borda))
 
     def hatch_geom(self, g, lay, rgb, alpha=1.0):
         for p in ([g] if g.geom_type == 'Polygon' else [q for q in getattr(g, 'geoms', []) if q.geom_type == 'Polygon']):
@@ -197,7 +204,11 @@ class Folha:
                     for q in r[1:]:
                         pa.lineTo(*q)
                     pa.close()
-                c.drawPath(pa, stroke=0, fill=1, fillMode=0 if p.get('evenodd') or len(p['rings']) > 1 else 1)
+                if p.get('borda'):
+                    c.setStrokeColorRGB(*[v / 255 for v in p['rgb']])
+                    c.setLineWidth(0.08 if p['borda'] is True else float(p['borda']))
+                    c.setDash([])
+                c.drawPath(pa, stroke=1 if p.get('borda') else 0, fill=1, fillMode=0 if p.get('evenodd') or len(p['rings']) > 1 else 1)
                 c.restoreState()
             elif p['t'] == 'im':
                 c.drawImage(ImageReader(p['path']), p['x'], p['y'], p['w'], p['h'])
