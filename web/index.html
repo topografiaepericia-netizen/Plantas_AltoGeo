@@ -8,6 +8,12 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="icon" href="assets/geoprancha_icone.svg">
 <meta name="theme-color" content="#0B4D3B">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/assets/apple_180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Geoprancha">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 @font-face{font-family:Manrope;font-weight:300;font-display:swap;src:url(assets/fonts/manrope-300.woff2) format('woff2')}
 @font-face{font-family:Manrope;font-weight:400;font-display:swap;src:url(assets/fonts/manrope-400.woff2) format('woff2')}
@@ -115,6 +121,11 @@ body.corretor .a_naoCor{display:none}
     <div class="ops">
       <button type="button" class="perf" data-perfil="profissional"><div class="ic">📐</div><b>Profissional da Topografia</b><span>Agrimensor ou técnico: plantas, memoriais, locação de obra, georreferenciamento (SIGEF) e KML.</span></button>
       <button type="button" class="perf" data-perfil="corretor"><div class="ic">🏠</div><b>Corretor de Imóveis</b><span>Foto ou PDF da matrícula ou da planta topográfica → perímetro do imóvel no Google Earth.</span></button>
+    </div>
+    <div id="instalarBox" style="display:none;margin-top:18px">
+      <button type="button" id="btnInstalar" style="background:var(--marca);color:#fff;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:800;cursor:pointer">📲 Instalar o app Geoprancha</button>
+      <div id="instalarIos" style="display:none;font-size:13px;color:#444;margin-top:6px">No iPhone: toque em <b>Compartilhar</b> (quadrado com seta) e depois em <b>Adicionar à Tela de Início</b>.</div>
+      <div style="font-size:12px;color:#777;margin-top:4px">Fica com ícone no celular ou no computador e abre direto, sem entrar no navegador.</div>
     </div>
   </div>
 </div>
@@ -970,6 +981,18 @@ document.querySelectorAll('[data-troca]').forEach(b => b.onclick = () => aplicar
   let ult = null; try { ult = localStorage.getItem('geoprancha_perfil'); } catch (e) {}
   document.querySelectorAll('#perfilTela [data-perfil]').forEach(b => b.classList.toggle('ultimo', b.dataset.perfil === ult));
   aplicarPerfil(q === 'corretor' || q === 'profissional' ? q : null); })();
+
+// app instalável (PWA): ícone na tela inicial, abre em tela cheia
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
+(function () {
+  const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (instalado) return;
+  let pedido = null; const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (ios) { $('instalarBox').style.display = 'block'; $('btnInstalar').style.display = 'none'; $('instalarIos').style.display = 'block'; }
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedido = e; $('instalarBox').style.display = 'block'; });
+  $('btnInstalar').onclick = async () => { if (!pedido) return; pedido.prompt(); await pedido.userChoice; pedido = null; $('instalarBox').style.display = 'none'; };
+  addEventListener('appinstalled', () => { $('instalarBox').style.display = 'none'; });
+})();
 
 // status do servidor (o plano grátis "dorme": a primeira chamada pode levar ~1 min)
 async function verificar() {
