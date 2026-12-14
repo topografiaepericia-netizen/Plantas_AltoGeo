@@ -197,7 +197,15 @@ body.corretor .a_naoCor{display:none}
       <div style="font-size:13px;color:#555">Tire uma foto ou mande o PDF da matrícula georreferenciada ou da planta topográfica e receba o KMZ para abrir o perímetro no Google Earth. O croqui do perímetro sai grátis; o download do KML e do KMZ custa <b class="kmlPreco">R$ 9,97</b>.</div>
     </div>
     <label class="btnArq" style="display:inline-block;cursor:pointer;padding:9px 14px;border-radius:8px;background:var(--marca2);color:#fff;font-weight:700;font-size:14px">
-      📷 Foto ou PDF da matrícula ou planta<input type="file" id="matArq" accept=".pdf,.png,.jpg,.jpeg,.webp,image/*" style="display:none"></label>
+      📷 Foto ou PDF da matrícula ou planta<input type="file" id="matArq" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,image/*" style="display:none"></label>
+  </div>
+  <div id="matPags" style="display:none;margin-top:10px;padding:10px;border:1px dashed var(--marca2);border-radius:10px;background:#f6fbf8">
+    <div style="font-size:13px;margin-bottom:6px"><b>Páginas da matrícula</b> <span style="color:#666">(em ordem; o perímetro que continua na página seguinte é lido junto)</span></div>
+    <div id="matLista" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <label style="cursor:pointer;padding:9px 12px;border-radius:8px;border:2px solid var(--marca2);color:var(--marca);font-weight:700;font-size:14px;background:#fff">➕ Página seguinte<input type="file" id="matMais" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,image/*" style="display:none"></label>
+      <button type="button" id="matLer" style="padding:9px 14px;border-radius:8px;border:0;background:var(--marca);color:#fff;font-weight:800;font-size:14px;cursor:pointer">Ler a matrícula</button>
+    </div>
   </div>
   <div id="matInfo" style="font-size:13px;margin-top:8px"></div>
   <div id="matRes" style="display:none;margin-top:10px">
@@ -925,19 +933,39 @@ function matDesenhar() {
 }
 function matDados() { return JSON.stringify({ titulo: $('matTit').value, datum: $('matDatum').value, fuso: parseInt($('matFuso').value) || null, mc: MAT.mc,
   areas: MAT.areas.map(a => ({ vertices: a.vertices, area_escrita_m2: a.area_escrita_m2 })) }); }
-$('matArq').onchange = async () => {
-  const f = $('matArq').files[0]; if (!f) return;
-  $('matRes').style.display = 'none'; matLimpar(); $('matInfo').style.color = '#555';
-  $('matInfo').textContent = /pdf$/i.test(f.name) ? 'Lendo o PDF…' : 'Lendo a foto (pode levar até 1 minuto)…';
-  const fd = new FormData(); fd.append('arquivo', f);
+// páginas: a matrícula pode ter o perímetro em mais de uma folha – junta as fotos/PDFs em ordem e lê tudo de uma vez
+let MAT_PAGS = [];
+const MAT_MAX = 6;
+function matPagsDesenhar() {
+  $('matPags').style.display = MAT_PAGS.length ? 'block' : 'none';
+  $('matLista').innerHTML = MAT_PAGS.map((f, i) => `<span style="display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--lin);border-radius:8px;padding:4px 8px;font-size:13px">
+    ${f.type.startsWith('image/') ? `<img src="${URL.createObjectURL(f)}" alt="" style="width:34px;height:34px;object-fit:cover;border-radius:4px">` : '📄'}
+    <b>${i + 1}</b> ${escH(f.name.length > 18 ? f.name.slice(0, 15) + '…' : f.name)}
+    <a href="#" data-tira="${i}" title="Tirar esta página" style="color:#b00020;text-decoration:none;font-weight:800">✕</a></span>`).join('');
+  $('matLista').querySelectorAll('[data-tira]').forEach(x => x.onclick = e => { e.preventDefault(); MAT_PAGS.splice(+x.dataset.tira, 1); matPagsDesenhar(); });
+  $('matLer').textContent = MAT_PAGS.length > 1 ? `Ler as ${MAT_PAGS.length} páginas` : 'Ler a matrícula';
+}
+function matAdicionar(lista) {
+  for (const f of lista) { if (MAT_PAGS.length >= MAT_MAX) { alertaMat(`No máximo ${MAT_MAX} páginas por matrícula.`); break; } MAT_PAGS.push(f); }
+  $('matRes').style.display = 'none'; matLimpar(); $('matInfo').textContent = MAT_PAGS.length === 1 ? 'Se o perímetro continua em outra página, toque em ➕ Página seguinte. Depois, Ler a matrícula.' : '';
+  $('matInfo').style.color = '#555'; matPagsDesenhar();
+}
+$('matArq').onchange = () => { MAT_PAGS = []; matAdicionar($('matArq').files); $('matArq').value = ''; };
+$('matMais').onchange = () => { matAdicionar($('matMais').files); $('matMais').value = ''; };
+$('matLer').onclick = async () => {
+  if (!MAT_PAGS.length) return;
+  $('matRes').style.display = 'none'; matLimpar(); $('matInfo').style.color = '#555'; $('matLer').disabled = true;
+  const soPdf = MAT_PAGS.every(f => /pdf$/i.test(f.name));
+  $('matInfo').textContent = soPdf ? 'Lendo o PDF…' : `Lendo ${MAT_PAGS.length > 1 ? 'as ' + MAT_PAGS.length + ' páginas' : 'a foto'} (pode levar até 1 minuto)…`;
+  const fd = new FormData(); MAT_PAGS.forEach(f => fd.append('arquivo', f));
   try { const r = await fetch(API + '/api/matricula/ler', { method: 'POST', body: fd }); const j = await r.json();
-    if (!r.ok) throw new Error(j.detail || 'erro');
+    if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'erro');
     MAT = j; $('matDatum').value = j.datum || 'SIRGAS 2000'; $('matFuso').value = j.fuso || ''; $('matOk').checked = false;
-    if (!$('matTit').value) $('matTit').value = f.name.replace(/\.[^.]+$/, '');
-    $('matInfo').innerHTML = `Lido por: <b>${j.fonte}</b>${j.datum ? '' : ' · <span style="color:#a15c00">datum não encontrado – escolha abaixo</span>'}${j.observacoes ? '<br><span style="color:#a15c00">Observações da leitura: ' + escH(j.observacoes) + '</span>' : ''}`;
+    if (!$('matTit').value) $('matTit').value = MAT_PAGS[0].name.replace(/\.[^.]+$/, '');
+    $('matInfo').innerHTML = `Lido por: <b>${j.fonte}</b>${MAT_PAGS.length > 1 ? ` · ${MAT_PAGS.length} páginas` : ''}${j.datum ? '' : ' · <span style="color:#a15c00">datum não encontrado – escolha abaixo</span>'}${j.observacoes ? '<br><span style="color:#a15c00">Observações da leitura: ' + escH(j.observacoes) + '</span>' : ''}`;
     matDesenhar(); $('matRes').style.display = 'block';
   } catch (e) { $('matInfo').style.color = '#b00020'; $('matInfo').textContent = 'Não foi possível ler: ' + e.message; }
-  $('matArq').value = '';
+  $('matLer').disabled = false;
 };
 $('matReconf').onclick = async () => { const fd = new FormData(); fd.append('dados', matDados());
   try { const r = await fetch(API + '/api/matricula/conferir', { method: 'POST', body: fd }); const j = await r.json(); if (!r.ok) throw new Error(j.detail);

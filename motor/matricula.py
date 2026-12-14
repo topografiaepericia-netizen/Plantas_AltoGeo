@@ -220,12 +220,16 @@ vértice inicial no fim. Não invente nem complete número ilegível: deixe o v�
 Use ponto como separador decimal no JSON (6.993.530,71 → 6993530.71). Hectares → m² (× 10000)."""
 
 
+class SemChaveIA(RuntimeError):
+    pass
+
+
 def chamar_api(mensagens, sistema):
     import os
     import urllib.error
     import urllib.request
     if not os.environ.get('ANTHROPIC_API_KEY'):
-        raise RuntimeError('Leitura de foto/PDF escaneado indisponível: a chave da IA ainda não foi configurada no servidor.')
+        raise SemChaveIA('Leitura por IA indisponível (chave não configurada).')
     corpo = {'model': os.environ.get('ANTHROPIC_MODEL', 'claude-sonnet-5-5'), 'max_tokens': 4000, 'system': sistema,
              'messages': mensagens}
     req = urllib.request.Request('https://api.anthropic.com/v1/messages', data=json.dumps(corpo).encode(), method='POST', headers={
@@ -344,3 +348,108 @@ def kml_area(vs, titulo, descricao=''):
     pts = [K._pm(v['nome'], 'vertice', K._ponto(*c), f"{v['nome']}" + (f"<br>N {fa(v['N'])} – E {fa(v['E'])}" if 'N' in v else ''))
            for v, c in zip(vs, ll)]
     return K._doc(titulo, descricao, [K._pasta('Perímetro', [pm_pol], aberta=True), K._pasta('Vértices', pts)])
+
+
+# ------------------------------------------------------------------ leitura sem IA: OCR (Tesseract) de foto ou PDF escaneado
+def _ocr_imagem(caminho):
+    """texto da imagem: corrige a rotação da foto, cinza, amplia se for pequena e passa no Tesseract (português)"""
+    import subprocess
+    import tempfile
+    from PIL import Image, ImageOps
+    with Image.open(caminho) as im:
+        im = ImageOps.exif_transpose(im).convert('L')
+        if max(im.size) < 2400 or max(im.size) > 3400:       # tamanho em que o Tesseract lê melhor letra de documento
+            k = (2400 if max(im.size) < 2400 else 3400) / max(im.size)
+            im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
+        im = ImageOps.autocontrast(im)
+        tmp = tempfile.NamedTemporaryFile(suffix='.png', delete=False).name
+        im.save(tmp)
+    out = []
+    for psm in ('6', '4'):                                   # bloco único e colunas; a leitura com mais vértices vence
+        r = subprocess.run(['tesseract', tmp, '-', '-l', 'por+eng', '--psm', psm], capture_output=True, text=True, timeout=120)
+        out.append(r.stdout)
+    import os
+    os.remove(tmp)
+    return out
+
+
+def normalizar_ocr(t):
+    """corrige trocas típicas do OCR sem mexer em número: º→°, aspas curvas, 'm?'→m², nome de vértice VO1/VOL/VOZ→V01/V01/V02"""
+    import re
+    t = t.replace('º', '°').replace('˚', '°').replace('”', '"').replace('“', '"').replace('″', '"').replace("''", '"')
+    t = t.replace('’', "'").replace('‘', "'").replace('′', "'").replace('´', "'")
+    t = re.sub(r'\bm\s?[?2]\b|\bm\?', 'm²', t)
+    tr = str.maketrans({'O': '0', 'o': '0', 'L': '1', 'l': '1', 'I': '1', 'i': '1', 'Z': '2', 'z': '2', 'S': '5', 's': '5'})
+
+    def nome(m):
+        corpo = m.group(2)
+        if not any(c.isdigit() for c in corpo) and corpo[:1] not in 'Oo':
+            return m.group(0)
+        return m.group(1).upper() + corpo.translate(tr)
+    return re.sub(r'\b([VvMmPp]-?)([0-9OoLlIiZzSs]{2,3})\b', nome, t)
+
+
+def ler_com_ocr(caminho, max_paginas=6):
+    """caminho: um arquivo ou lista de arquivos (páginas da mesma matrícula, em ordem)"""
+    if isinstance(caminho, (list, tuple)):
+        if len(caminho) == 1:
+            return ler_com_ocr(caminho[0], max_paginas)
+        import shutil
+        import subprocess
+        import tempfile
+        import os
+        pasta = tempfile.mkdtemp(prefix='ocrj_')
+        try:                                             # todas as páginas viram um PDF só, lido como um texto contínuo
+            imgs = []
+            for i, c in enumerate(caminho):
+                if c.lower().endswith('.pdf'):
+                    subprocess.run(['pdftoppm', '-r', '200', '-gray', '-png', '-l', str(max_paginas), c, os.path.join(pasta, f'{i:02d}p')],
+                                   capture_output=True, timeout=180)
+                else:
+                    imgs.append((i, c))
+            import glob
+            todas = sorted([(int(os.path.basename(g)[:2]), g) for g in glob.glob(os.path.join(pasta, '*p-*.png'))] + imgs)
+            return _ocr_paginas([g for _, g in todas])
+        finally:
+            shutil.rmtree(pasta, ignore_errors=True)
+    """foto (jpg/png/webp) ou PDF escaneado → mesmo resultado de ler_texto; os números vêm do OCR e o profissional confere"""
+    import glob
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    if not shutil.which('tesseract'):
+        raise RuntimeError('Leitura de foto/PDF escaneado indisponível no momento. Envie o PDF original (com texto) da matrícula ou da planta.')
+    imgs, pasta = [caminho], None
+    if caminho.lower().endswith('.pdf'):
+        pasta = tempfile.mkdtemp(prefix='ocr_')
+        subprocess.run(['pdftoppm', '-r', '200', '-gray', '-png', '-l', str(max_paginas), caminho, os.path.join(pasta, 'p')],
+                       capture_output=True, timeout=180)
+        imgs = sorted(glob.glob(os.path.join(pasta, 'p*.png')))
+    try:
+        return _ocr_paginas(imgs)
+    finally:
+        if pasta:
+            shutil.rmtree(pasta, ignore_errors=True)
+
+
+def _ocr_paginas(imgs):
+    """OCR de uma ou mais páginas (em ordem) lido como um texto só"""
+    import shutil
+    if not shutil.which('tesseract'):
+        raise RuntimeError('Leitura de foto/PDF escaneado indisponível no momento. Envie o PDF original (com texto) da matrícula ou da planta.')
+    textos = [_ocr_imagem(i) for i in imgs]
+    melhor = None
+    for k in range(2):
+        t = normalizar_ocr('\n'.join(tx[k] for tx in textos))
+        d = ler_texto(t)
+        if len(d['vertices']) < 3:
+            vt = ler_tabela(t)
+            if len(vt) >= 3:
+                d['vertices'] = vt
+                d['areas'] = [{'vertices': vt, 'area_escrita_m2': d.get('area_escrita_m2')}]
+        if melhor is None or len(d['vertices']) > len(melhor['vertices']):
+            melhor = d
+    melhor['fonte'] = 'leitura automática da imagem (OCR) – confira cada número com o documento'
+    melhor['observacoes'] = 'Leitura por OCR: números de foto podem sair trocados (ex.: 8 × 3, 1 × 7). Compare a área calculada com a escrita.'
+    return melhor

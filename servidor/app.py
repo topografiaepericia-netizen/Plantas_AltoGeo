@@ -14,7 +14,7 @@ Rotas:
 
   POST /api/rural/gerar               – imóvel rural pelas regras do INCRA: planta + memorial (+ planilha ODS se for certificação)
 
-  POST /api/matricula/ler            – foto ou PDF da matrícula georreferenciada → tabela de vértices para conferir (grátis)
+  POST /api/matricula/ler            – uma ou mais fotos/PDFs (páginas) da matrícula georreferenciada → tabela de vértices para conferir (grátis)
   POST /api/matricula/kml            – vértices conferidos → croqui (prévia grátis) + KML/KMZ liberados após o Pix
 
   POST /api/avaliacao/calcular        – avaliação de imóvel: cálculo, graus e avisos (sem gerar documento)
@@ -1102,6 +1102,7 @@ def _memorial_ok(d):
 
 # ------------------------------------------------------------------ matrícula georreferenciada → KML (grátis)
 EXT_MAT = {'.pdf', '.png', '.jpg', '.jpeg', '.webp', '.heic'}
+MAT_MAX_ARQ = 6                                  # páginas (fotos/PDFs) por matrícula
 _IA_USO = defaultdict(list)                               # ip → horários de leituras por IA (limite diário)
 IA_LIMITE_DIA = int(os.environ.get('MATRICULA_IA_LIMITE', '10'))
 
@@ -1117,17 +1118,20 @@ def _resumo_areas(d):
 
 
 @app.post('/api/matricula/ler')
-async def matricula_ler(request: Request, arquivo: UploadFile = File(...)):
+async def matricula_ler(request: Request, arquivo: list[UploadFile] = File(...)):
+    """uma ou mais fotos/PDFs da mesma matrícula (páginas em ordem: o perímetro que continua na página seguinte é lido junto)"""
+    if len(arquivo) > MAT_MAX_ARQ:
+        raise HTTPException(400, f'Envie no máximo {MAT_MAX_ARQ} fotos ou PDFs por matrícula.')
     pasta = tempfile.mkdtemp(prefix='mat_')
     try:
-        cam = await _salvar(arquivo, pasta, 'matricula', EXT_MAT)
-        ext_ = os.path.splitext(cam)[1].lower()
+        cams = [await _salvar(a, pasta, f'matricula_{i + 1:02d}', EXT_MAT) for i, a in enumerate(arquivo)]
         d = None
-        if ext_ == '.pdf':
-            txt = subprocess.run(['pdftotext', '-enc', 'UTF-8', cam, '-'], capture_output=True, text=True, timeout=60).stdout
+        if all(c.lower().endswith('.pdf') for c in cams):
+            txt = '\n'.join(subprocess.run(['pdftotext', '-enc', 'UTF-8', c, '-'], capture_output=True, text=True, timeout=60).stdout for c in cams)
             d = mat.ler_texto(txt)
             if len(d['vertices']) < 3:                    # planta topográfica: tabela de coordenadas
-                lay = subprocess.run(['pdftotext', '-layout', '-enc', 'UTF-8', cam, '-'], capture_output=True, text=True, timeout=60).stdout
+                lay = '\n'.join(subprocess.run(['pdftotext', '-layout', '-enc', 'UTF-8', c, '-'], capture_output=True, text=True,
+                                               timeout=60).stdout for c in cams)
                 vt = mat.ler_tabela(lay)
                 if len(vt) >= 3:
                     d['vertices'] = vt
@@ -1141,17 +1145,29 @@ async def matricula_ler(request: Request, arquivo: UploadFile = File(...)):
             _IA_USO[ip] = [t for t in _IA_USO[ip] if agora - t < 86400]
             if len(_IA_USO[ip]) >= IA_LIMITE_DIA:
                 raise HTTPException(429, f'Limite de {IA_LIMITE_DIA} leituras de foto/PDF escaneado por dia atingido. Tente amanhã ou envie o PDF com texto.')
-            blocos, avisos = chat.blocos_anexos([(os.path.basename(cam), cam)], leitor.ler)
+            blocos, avisos = chat.blocos_anexos([(os.path.basename(c), c) for c in cams], leitor.ler)
             if not blocos:
                 raise HTTPException(422, '; '.join(avisos) or 'Não foi possível ler o arquivo.')
+            if len(cams) > 1:
+                blocos = [{'type': 'text', 'text': f'Os {len(cams)} anexos são páginas seguidas da MESMA matrícula, nesta ordem. '
+                                                    'A descrição do perímetro pode começar numa página e continuar na seguinte: '
+                                                    'leia tudo como um único texto e não repita vértices.'}] + blocos
             try:
                 d = await run_in_threadpool(mat.ler_com_ia, blocos)
+                _IA_USO[ip].append(agora)
+                d['areas'] = [{'vertices': d['vertices'], 'area_escrita_m2': d.get('area_escrita_m2')}]
+            except mat.SemChaveIA:                         # sem chave da IA: leitura por OCR (Tesseract)
+                try:
+                    d = await run_in_threadpool(mat.ler_com_ocr, cams)
+                except RuntimeError as e:
+                    raise HTTPException(503, str(e))
+                if len(d['vertices']) < 3:
+                    raise HTTPException(422, 'Não consegui ler as coordenadas na imagem. Tire a foto de frente, com boa luz, só da página '
+                                             'com a descrição do perímetro (sem cortar as bordas), ou envie o PDF original.')
             except RuntimeError as e:
                 raise HTTPException(503, str(e))
             except Exception as e:                        # noqa: BLE001
                 raise HTTPException(422, f'Não consegui extrair os vértices: {e}')
-            _IA_USO[ip].append(agora)
-            d['areas'] = [{'vertices': d['vertices'], 'area_escrita_m2': d.get('area_escrita_m2')}]
         if not d['vertices']:
             raise HTTPException(422, 'Não encontrei coordenadas de vértices no documento. A matrícula precisa ser georreferenciada '
                                      '(com coordenadas N/E ou latitude/longitude na descrição do perímetro).')
