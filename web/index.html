@@ -69,6 +69,13 @@ details summary{cursor:pointer;font-size:14px;margin:6px 0}
 footer{font-size:12px;color:#777;text-align:center;padding:18px}
 @media(max-width:860px){.res{grid-template-columns:1fr}}
 @media(max-width:640px){header .sl{display:none}#status{white-space:nowrap}}
+#espera{display:none;margin-top:12px;padding:16px;border-radius:12px;background:#0B4D3B;color:#fff;text-align:center}
+#espera .gira{width:46px;height:46px;margin:0 auto 10px;border:5px solid rgba(255,255,255,.25);border-top-color:#3DDC97;border-radius:50%;animation:gira .9s linear infinite}
+#espera b{display:block;font-size:17px}#espera .et{font-size:14px;opacity:.9;margin-top:4px;min-height:20px}
+#espera .barra{height:6px;background:rgba(255,255,255,.2);border-radius:4px;margin:10px 0 6px;overflow:hidden}
+#espera .barra i{display:block;height:100%;width:0;background:#3DDC97;border-radius:4px;transition:width .8s}
+#espera small{font-size:12px;opacity:.8}
+@keyframes gira{to{transform:rotate(360deg)}}
 #perfilTela{position:fixed;inset:0;background:rgba(244,247,245,.97);z-index:50;display:none;align-items:center;justify-content:center;padding:18px}
 #perfilTela .caixa{max-width:720px;width:100%;text-align:center}
 #perfilTela .ops{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
@@ -207,6 +214,8 @@ body.corretor .a_naoCor{display:none}
       <button type="button" id="matLer" style="padding:9px 14px;border-radius:8px;border:0;background:var(--marca);color:#fff;font-weight:800;font-size:14px;cursor:pointer">Ler a matrícula</button>
     </div>
   </div>
+  <div id="espera" role="status" aria-live="polite"><div class="gira"></div><b id="espTit">Lendo a matrícula…</b><div class="et" id="espEt"></div>
+    <div class="barra"><i id="espBarra"></i></div><small id="espSeg">Não feche esta tela.</small></div>
   <div id="matInfo" style="font-size:13px;margin-top:8px"></div>
   <div id="matRes" style="display:none;margin-top:10px">
     <div class="linha" style="align-items:flex-end">
@@ -952,11 +961,24 @@ function matAdicionar(lista) {
 }
 $('matArq').onchange = () => { MAT_PAGS = []; matAdicionar($('matArq').files); $('matArq').value = ''; };
 $('matMais').onchange = () => { matAdicionar($('matMais').files); $('matMais').value = ''; };
+// painel de espera: gira, mostra a etapa e os segundos, para a pessoa ver que está funcionando
+let espTimer = null;
+function esperaIni(tit, etapas, total) {
+  const t0 = Date.now(); $('espTit').textContent = tit; $('espera').style.display = 'block';
+  $('espera').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const passo = () => { const s = Math.round((Date.now() - t0) / 1000), k = Math.min(etapas.length - 1, Math.floor(s / (total / etapas.length)));
+    $('espEt').textContent = etapas[k]; $('espBarra').style.width = Math.min(95, s / total * 100) + '%';
+    $('espSeg').textContent = `${s} s · Não feche esta tela.` + (s > total ? ' Está demorando um pouco mais que o normal, continue aguardando.' : ''); };
+  passo(); clearInterval(espTimer); espTimer = setInterval(passo, 1000);
+}
+function esperaFim() { clearInterval(espTimer); espTimer = null; $('espBarra').style.width = '100%'; setTimeout(() => { $('espera').style.display = 'none'; $('espBarra').style.width = '0'; }, 300); }
 $('matLer').onclick = async () => {
   if (!MAT_PAGS.length) return;
   $('matRes').style.display = 'none'; matLimpar(); $('matInfo').style.color = '#555'; $('matLer').disabled = true;
   const soPdf = MAT_PAGS.every(f => /pdf$/i.test(f.name));
-  $('matInfo').textContent = soPdf ? 'Lendo o PDF…' : `Lendo ${MAT_PAGS.length > 1 ? 'as ' + MAT_PAGS.length + ' páginas' : 'a foto'} (pode levar até 1 minuto)…`;
+  $('matInfo').textContent = '';
+  esperaIni(soPdf ? 'Lendo o PDF…' : `Lendo ${MAT_PAGS.length > 1 ? 'as ' + MAT_PAGS.length + ' páginas' : 'a foto'} da matrícula…`,
+    ['Enviando ' + (MAT_PAGS.length > 1 ? 'as páginas' : 'o arquivo') + '…', 'Lendo o texto da matrícula…', 'Encontrando os vértices e as coordenadas…', 'Conferindo a área e o perímetro…', 'Quase pronto…'], soPdf ? 15 : 45);
   const fd = new FormData(); MAT_PAGS.forEach(f => fd.append('arquivo', f));
   try { const r = await fetch(API + '/api/matricula/ler', { method: 'POST', body: fd }); const j = await r.json();
     if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'erro');
@@ -965,7 +987,7 @@ $('matLer').onclick = async () => {
     $('matInfo').innerHTML = `Lido por: <b>${j.fonte}</b>${MAT_PAGS.length > 1 ? ` · ${MAT_PAGS.length} páginas` : ''}${j.datum ? '' : ' · <span style="color:#a15c00">datum não encontrado – escolha abaixo</span>'}${j.observacoes ? '<br><span style="color:#a15c00">Observações da leitura: ' + escH(j.observacoes) + '</span>' : ''}`;
     matDesenhar(); $('matRes').style.display = 'block';
   } catch (e) { $('matInfo').style.color = '#b00020'; $('matInfo').textContent = 'Não foi possível ler: ' + e.message; }
-  $('matLer').disabled = false;
+  esperaFim(); $('matLer').disabled = false;
 };
 $('matReconf').onclick = async () => { const fd = new FormData(); fd.append('dados', matDados());
   try { const r = await fetch(API + '/api/matricula/conferir', { method: 'POST', body: fd }); const j = await r.json(); if (!r.ok) throw new Error(j.detail);
@@ -982,7 +1004,8 @@ function matLiberar() { if (matTimer) clearInterval(matTimer); matTimer = null; 
 $('matCroqui').onclick = async () => {
   if (!$('matOk').checked) return alertaMat('Marque "Conferi os vértices com o documento" antes de gerar o croqui.');
   matLimpar(); const fd = new FormData(); fd.append('dados', matDados()); fd.append('confirmo', 'sim');
-  $('matCroqui').disabled = true; $('matInfo').style.color = '#555'; $('matInfo').textContent = 'Gerando o croqui…';
+  $('matCroqui').disabled = true; $('matInfo').textContent = '';
+  esperaIni('Gerando o croqui do perímetro…', ['Convertendo as coordenadas…', 'Buscando a imagem de satélite…', 'Desenhando o perímetro…'], 15);
   try { const r = await fetch(API + '/api/matricula/kml', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r));
     const j = await r.json(); MATJOB = j.job; $('matImg').src = API + j.previa + '?t=' + Date.now();
     document.querySelectorAll('.kmlPreco').forEach(x => x.textContent = matMoeda(j.preco));
@@ -990,7 +1013,7 @@ $('matCroqui').onclick = async () => {
     $('matInfo').textContent = ''; $('matPrev').style.display = 'block'; $('matPrev').scrollIntoView({ behavior: 'smooth', block: 'start' });
     if ($('token').value) matLiberar();
   } catch (e) { alertaMat(e.message); }
-  $('matCroqui').disabled = false; };
+  esperaFim(); $('matCroqui').disabled = false; };
 $('matOk').addEventListener('change', () => { if (!$('matOk').checked) matLimpar(); });
 $('mp_btn').onclick = async () => {
   if (!MATJOB) return; const doc = $('mp_doc').value.replace(/\D/g, '');
