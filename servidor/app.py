@@ -1436,7 +1436,11 @@ async def asaas_webhook(request: Request):
     return {'ok': True}
 
 
-# tela (mesmo endereço do servidor): https://altogeo-motor.onrender.com/
+# páginas públicas ("/" = apresentação, "/app" = tela, robots.txt, sitemap.xml); antes da tela estática
+from servidor import site_publico               # noqa: E402
+site_publico.instalar(app)
+
+# tela (mesmo endereço do servidor): https://altogeo-motor.onrender.com/app
 _WEB = os.path.join(RAIZ, 'web')
 if os.path.isdir(_WEB):
     app.mount('/', StaticFiles(directory=_WEB, html=True), name='web')
