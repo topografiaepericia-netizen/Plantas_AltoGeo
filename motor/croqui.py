@@ -41,17 +41,18 @@ def _baixar(url):
         return Image.open(io.BytesIO(r.read())).convert('RGBA')
 
 
-def croqui(lat, lon, saida, largura_m, pontos=(), fundo='ruas', w=1600, h=1000, titulo=''):
-    """pontos: [(rótulo, lat, lon)] extras (dados de mercado). Devolve (caminho, usou_fundo)."""
-    lats = [lat] + [p[1] for p in pontos]
-    lons = [lon] + [p[2] for p in pontos]
+def croqui(lat, lon, saida, largura_m, pontos=(), fundo='ruas', w=1600, h=1000, titulo='', aneis=()):
+    """pontos: [(rótulo, lat, lon)] extras (dados de mercado); aneis: [(rótulo, [(lat, lon), ...])] perímetros em vermelho
+    (sem o marcador do avaliando). Devolve (caminho, usou_fundo, falta)."""
+    lats = [lat] + [p[1] for p in pontos] + [v[0] for _, a in aneis for v in a]
+    lons = [lon] + [p[2] for p in pontos] + [v[1] for _, a in aneis for v in a]
     clat, clon = (min(lats) + max(lats)) / 2, (min(lons) + max(lons)) / 2
     # zoom contínuo: o maior que mostra a largura pedida e deixa todos os pontos na área central (72 % × 56 %, fora do título, legenda, norte e escala);
     # os ladrilhos vêm no zoom inteiro acima e a imagem é reduzida para o tamanho final
     xs0 = [_px(a, b, 0) for a, b in zip(lats, lons)]
     sx0 = max(p[0] for p in xs0) - min(p[0] for p in xs0)
     sy0 = max(p[1] for p in xs0) - min(p[1] for p in xs0)
-    lim = [19.0, math.log2(w * _m_por_px(clat, 0) / max(largura_m, 1))]
+    lim = [20.0 if aneis else 19.0, math.log2(w * _m_por_px(clat, 0) / max(largura_m, 1))]   # perímetro: até 2× de ampliação dos ladrilhos z19
     if sx0 > 0:
         lim.append(math.log2(w * 0.72 / sx0))
     if sy0 > 0:
@@ -92,6 +93,14 @@ def croqui(lat, lon, saida, largura_m, pontos=(), fundo='ruas', w=1600, h=1000, 
     def proj(a, b):                                      # lat/lon → pixel da imagem final
         x_, y_ = _px(a, b, z)
         return (x_ - ox) / f, (y_ - oy) / f
+    if aneis:                                           # perímetros: contorno vermelho, preenchimento leve
+        camada = Image.new('RGBA', img.size, (0, 0, 0, 0))
+        dc = ImageDraw.Draw(camada)
+        for _, a in aneis:
+            xy = [proj(*v) for v in a]
+            dc.polygon(xy, fill=(230, 0, 0, 45))
+            dc.line(xy + [xy[0]], fill=(230, 0, 0, 255), width=4, joint='curve')
+        img.alpha_composite(camada)
     d = ImageDraw.Draw(img)
     f_peq, f_med, f_gr, f_cr = _fonte(27), _fonte(30), _fonte(32), _fonte(19)
     M = 52                                              # margem interna dos quadros (nada encostado no canto)
@@ -197,6 +206,16 @@ def croqui(lat, lon, saida, largura_m, pontos=(), fundo='ruas', w=1600, h=1000, 
                     return True
         return False
     f_num = _fonte(20)
+    if aneis:                                           # croqui do perímetro: nome de cada área (só quando há mais de uma)
+        falta = []
+        for rot, a in aneis if len(aneis) > 1 else ():
+            xy = [proj(*v) for v in a]
+            cx_, cy_ = sum(p[0] for p in xy) / len(xy), sum(p[1] for p in xy) / len(xy)
+            if not rotular(rot, cx_, cy_, 6, f_cr, (150, 0, 0)):
+                falta.append(rot)
+        d.rectangle([0, 0, w - 1, h - 1], outline=(120, 120, 120), width=2)
+        img.convert('RGB').save(saida, quality=90)
+        return saida, usou, falta
     ocup.append((pav[0] - 28, pav[1] - 28, pav[0] + 28, pav[1] + 28))
     exatos = [(x - 18, y - 18, x + 18, y + 18) for _, x, y in alvos]
     ocup.extend(exatos)                                 # o rótulo do avaliando não cobre nenhum dado de mercado

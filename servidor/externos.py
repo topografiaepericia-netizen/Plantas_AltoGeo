@@ -7,6 +7,7 @@ Variáveis de ambiente (configuradas no Render, nunca no código):
   ASAAS_AMBIENTE         "sandbox" (testes) ou "producao"
   ASAAS_WEBHOOK_TOKEN    texto secreto que o Asaas envia no aviso de pagamento
   PRECO                  valor da prancha + memorial (padrão 67.00)
+  KML_PRECO              valor do KML/KMZ da matrícula ou planta (padrão 9.97)
 """
 import json
 import os
@@ -92,6 +93,11 @@ def _asaas():
 
 def preco():
     return float(os.environ.get('PRECO', '67.00'))
+
+
+def preco_kml():
+    """KML/KMZ da matrícula ou planta (Google Earth)"""
+    return float(os.environ.get('KML_PRECO', '9.97'))
 
 
 def _erro(corpo):

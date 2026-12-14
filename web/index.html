@@ -71,6 +71,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 #perfilTela button.perf b{display:block;font-size:18px;margin:8px 0 4px}#perfilTela button.perf span{font-size:13px;color:#555}
 #perfilTela .ic{font-size:40px}
 #perfilTela button.perf.ultimo{border-color:var(--marca2)}
+body.corretor #matBox{display:block!important}
 body.corretor main>*:not(#matBox):not(#corretorTopo):not(#fluxoAval):not(#resultado){display:none!important}
 body.corretor #fluxoAval{display:block!important}
 body.corretor .a_naoCor{display:none}
@@ -133,35 +134,6 @@ body.corretor .a_naoCor{display:none}
 <h1>Novo trabalho</h1>
 <p class="sub">Fase de testes. Disponíveis: plantas em folha A3, A2, A1 ou A0 (o planialtimétrico com folha 2 de perfil e vistas 3D), locação de obra (encaixe de projeto) e imóvel rural pelas regras do INCRA (planta, memorial e planilha do SIGEF). As outras finalidades e formatos entram nas próximas etapas.</p>
 
-<div id="matBox" class="card" style="margin-bottom:14px;border:2px solid var(--marca2)">
-  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-    <div id="matIc" style="font-size:30px;line-height:1">🌎</div>
-    <div style="flex:1;min-width:240px" id="matDesc">
-      <b style="font-size:16px">Matrícula ou planta → Google Earth (grátis)</b>
-      <div style="font-size:13px;color:#555">Tire uma foto ou mande o PDF da matrícula georreferenciada ou da planta topográfica e receba o KMZ para abrir o perímetro no Google Earth.</div>
-    </div>
-    <label class="btnArq" style="display:inline-block;cursor:pointer;padding:9px 14px;border-radius:8px;background:var(--marca2);color:#fff;font-weight:700;font-size:14px">
-      📷 Foto ou PDF da matrícula ou planta<input type="file" id="matArq" accept=".pdf,.png,.jpg,.jpeg,.webp,image/*" style="display:none"></label>
-  </div>
-  <div id="matInfo" style="font-size:13px;margin-top:8px"></div>
-  <div id="matRes" style="display:none;margin-top:10px">
-    <div class="linha" style="align-items:flex-end">
-      <label class="campo">Nome da área no Google Earth<input id="matTit" placeholder="Ex.: Matrícula 12.634"></label>
-      <label class="campo">Datum<select id="matDatum"><option>SIRGAS 2000</option><option>SAD 69</option><option>Córrego Alegre</option><option>WGS 84</option></select></label>
-      <label class="campo" id="matFusoL">Fuso UTM<input id="matFuso" type="number" min="18" max="25" placeholder="22" style="width:80px"></label>
-    </div>
-    <p style="font-size:12px;color:#666;margin:6px 0">Confira cada número com o documento. Se algum foi lido errado, corrija na tabela e clique em <b>Conferir de novo</b>. O sistema não ajusta nenhum número.</p>
-    <div id="matTabs"></div>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
-      <button type="button" id="matReconf">Conferir de novo</button>
-      <label style="font-size:13px"><input type="checkbox" id="matOk"> Conferi os vértices com o documento</label>
-      <button type="button" id="matKmz" style="font-weight:700">Baixar KMZ (Google Earth)</button>
-      <button type="button" id="matKml">Baixar KML</button>
-    </div>
-    <p style="font-size:11px;color:#888;margin:6px 0 0">Visualização apenas: o KMZ mostra o que está escrito na matrícula, não substitui levantamento de campo nem peça técnica.</p>
-  </div>
-</div>
-
 <details id="cadBox" class="card" style="margin-bottom:12px">
   <summary style="cursor:pointer;font-weight:700;font-size:14px">Cadastro do profissional <span id="cadResumo" style="font-weight:400;font-size:12px;color:#777">(sai no carimbo, no memorial e na locação – fica salvo neste navegador)</span></summary>
   <div class="linha" style="margin-top:8px">
@@ -186,6 +158,60 @@ body.corretor .a_naoCor{display:none}
 <h2>1. Finalidade e folha</h2>
 <div class="grade" id="finalidades"></div>
 <div class="linha" style="margin-top:10px" id="formatos"></div>
+<div id="matBox" class="card" style="margin:12px 0 14px;border:2px solid var(--marca2);display:none">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <div id="matIc" style="font-size:30px;line-height:1">🌎</div>
+    <div style="flex:1;min-width:240px" id="matDesc">
+      <b style="font-size:16px">KML / KMZ – Matrícula ou planta → Google Earth</b>
+      <div style="font-size:13px;color:#555">Tire uma foto ou mande o PDF da matrícula georreferenciada ou da planta topográfica e receba o KMZ para abrir o perímetro no Google Earth. O croqui do perímetro sai grátis; o download do KML e do KMZ custa <b class="kmlPreco">R$ 9,97</b>.</div>
+    </div>
+    <label class="btnArq" style="display:inline-block;cursor:pointer;padding:9px 14px;border-radius:8px;background:var(--marca2);color:#fff;font-weight:700;font-size:14px">
+      📷 Foto ou PDF da matrícula ou planta<input type="file" id="matArq" accept=".pdf,.png,.jpg,.jpeg,.webp,image/*" style="display:none"></label>
+  </div>
+  <div id="matInfo" style="font-size:13px;margin-top:8px"></div>
+  <div id="matRes" style="display:none;margin-top:10px">
+    <div class="linha" style="align-items:flex-end">
+      <label class="campo">Nome da área no Google Earth<input id="matTit" placeholder="Ex.: Matrícula 12.634"></label>
+      <label class="campo">Datum<select id="matDatum"><option>SIRGAS 2000</option><option>SAD 69</option><option>Córrego Alegre</option><option>WGS 84</option></select></label>
+      <label class="campo" id="matFusoL">Fuso UTM<input id="matFuso" type="number" min="18" max="25" placeholder="22" style="width:80px"></label>
+    </div>
+    <p style="font-size:12px;color:#666;margin:6px 0">Confira cada número com o documento. Se algum foi lido errado, corrija na tabela e clique em <b>Conferir de novo</b>. O sistema não ajusta nenhum número.</p>
+    <div id="matTabs"></div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="matReconf">Conferir de novo</button>
+      <label style="font-size:13px"><input type="checkbox" id="matOk"> Conferi os vértices com o documento</label>
+      <button type="button" id="matCroqui" style="font-weight:700">Ver croqui do perímetro</button>
+    </div>
+    <div id="matPrev" style="display:none;margin-top:12px">
+      <b style="font-size:14px">Croqui do perímetro</b> <span style="font-size:12px;color:#666">confira se a área caiu no lugar certo antes de pagar</span>
+      <img id="matImg" alt="Croqui do perímetro" style="display:block;width:100%;max-width:900px;margin-top:6px;border:1px solid var(--lin);border-radius:8px">
+      <div id="matAvFundo" style="font-size:12px;color:#a15c00;margin-top:4px"></div>
+      <div id="matPag" style="margin-top:10px">
+        <b style="font-size:14px">Pagamento por Pix – <span class="kmlPreco">R$ 9,97</span></b>
+        <p style="font-size:12px;color:#666;margin:4px 0">Depois que o Pix cair, o KMZ e o KML são liberados aqui na hora.</p>
+        <div class="linha">
+          <label class="campo">Nome completo ou razão social<input id="mp_nome" autocomplete="name"></label>
+          <label class="campo">CPF ou CNPJ<input id="mp_doc" inputmode="numeric"></label>
+          <label class="campo">E-mail (recibo)<input id="mp_email" type="email" autocomplete="email"></label>
+        </div>
+        <button type="button" id="mp_btn" style="margin-top:8px">Gerar Pix</button>
+        <div id="mp_pix" style="display:none;margin-top:10px;text-align:center">
+          <img id="mp_img" alt="QR Code Pix" style="width:220px;height:220px">
+          <div style="font-size:12px;margin:6px 0">Pix copia e cola:</div>
+          <textarea id="mp_txt" readonly style="width:100%;height:60px;font-size:11px"></textarea>
+          <button type="button" id="mp_copiar">Copiar código</button>
+          <p id="mp_status" style="font-size:13px;color:#555">Aguardando o pagamento…</p>
+        </div>
+      </div>
+      <div class="linha" style="margin-top:10px">
+        <button type="button" id="matKmz" style="font-weight:700" disabled>Baixar KMZ (Google Earth)</button>
+        <button type="button" id="matKml" disabled>Baixar KML</button>
+      </div>
+    </div>
+    <p style="font-size:11px;color:#888;margin:6px 0 0">Visualização apenas: o KMZ mostra o que está escrito na matrícula, não substitui levantamento de campo nem peça técnica.</p>
+  </div>
+</div>
+
 
 <div id="fluxoPlanta">
 <div class="card" style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -792,6 +818,7 @@ const FIN = [['Planialtimétrico', 'Curvas, cotas e via', true], ['Planimétrico
   ['Unificação', 'Matrículas → imóvel único', true], ['Retificação de área', 'Título × levantado, anuências', true], ['Usucapião', 'Requerente e confinantes', true], ['Imóvel rural (INCRA)', 'Planta, memorial e SIGEF', true],
   ['Mapa de declividade', 'Classes legais ou EMBRAPA', true], ['Volumetria', 'Corte e aterro', true]];
 FIN.splice(1, 0, ['Locação de obra', 'Encaixe de projeto', true]);
+FIN.splice(FIN.findIndex(f => f[0] === 'Usucapião') + 1, 0, ['KML / KMZ (Google Earth)', 'Matrícula ou planta → perímetro', true]);
 FIN.push(['Avaliação de imóvel', 'Laudo NBR 14653, PTAM, pericial', true]);
 let modo = 'planta', finPlanta = 'planialtimetrico';
 const FIN_PLANTA = { 'Planialtimétrico': 'planialtimetrico', 'Planimétrico cadastral': 'planimetrico', 'Usucapião': 'usucapiao', 'Retificação de área': 'retificacao',
@@ -815,10 +842,11 @@ function ajustarFinPlanta() {
 }
 FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.className = 'opc' + (i === 0 ? ' sel' : on ? '' : ' off'); d.innerHTML = `<b>${t}</b><span>${s}</span>`;
   if (on) d.onclick = () => { [...$('finalidades').children].forEach(x => x.classList.remove('sel')); d.classList.add('sel');
-    modo = t === 'Locação de obra' ? 'locacao' : t === 'Imóvel rural (INCRA)' ? 'sigef' : t === 'Avaliação de imóvel' ? 'aval' : 'planta';
+    modo = t === 'Locação de obra' ? 'locacao' : t === 'Imóvel rural (INCRA)' ? 'sigef' : t.startsWith('KML') ? 'kml' : t === 'Avaliação de imóvel' ? 'aval' : 'planta';
     if (FIN_PLANTA[t]) { finPlanta = FIN_PLANTA[t]; ajustarFinPlanta(); } $('fluxoPlanta').style.display = modo === 'planta' ? 'block' : 'none';
     $('fluxoLoc').style.display = modo === 'locacao' ? 'block' : 'none'; $('fluxoSigef').style.display = modo === 'sigef' ? 'block' : 'none'; $('fluxoAval').style.display = modo === 'aval' ? 'block' : 'none';
-    $('formatos').style.display = (modo === 'sigef' || modo === 'aval') ? 'none' : ''; $('resultado').style.display = 'none'; };
+    $('matBox').style.display = modo === 'kml' ? 'block' : 'none';
+    $('formatos').style.display = (modo === 'sigef' || modo === 'aval' || modo === 'kml') ? 'none' : ''; $('resultado').style.display = 'none'; };
   $('finalidades').appendChild(d); });
 // folha: automática (o sistema escolhe pelo tamanho do imóvel e da tabela) ou A3 a A0 pedida pelo profissional
 let folhaSel = '';
@@ -859,7 +887,7 @@ function matDesenhar() {
       <a href="#" data-add="${i}" style="font-size:12px">+ incluir vértice que faltou</a></details>`; }).join('');
   $('matTabs').querySelectorAll('input').forEach(inp => inp.onchange = () => { const v = MAT.areas[inp.dataset.a].vertices[inp.dataset.v];
     const k = inp.dataset.k; v[k] = k === 'nome' ? inp.value : (k === 'lat' || k === 'lon') ? lerDms(inp.value, k) : (nUS(inp.value) === '' ? '' : parseFloat(nUS(inp.value)));
-    if (v[k] !== '' && typeof v[k] === 'number' && isNaN(v[k])) inp.style.borderColor = '#b00020'; else inp.style.borderColor = ''; $('matOk').checked = false; });
+    if (v[k] !== '' && typeof v[k] === 'number' && isNaN(v[k])) inp.style.borderColor = '#b00020'; else inp.style.borderColor = ''; $('matOk').checked = false; matLimpar(); });
   $('matTabs').querySelectorAll('[data-del]').forEach(a => a.onclick = e => { e.preventDefault(); const [i, j] = a.dataset.del.split(',').map(Number); MAT.areas[i].vertices.splice(j, 1); matDesenhar(); });
   $('matTabs').querySelectorAll('[data-add]').forEach(a => a.onclick = e => { e.preventDefault(); const vs = MAT.areas[a.dataset.add].vertices;
     vs.push(utm ? { nome: '', N: '', E: '' } : { nome: '', lat: '', lon: '' }); matDesenhar(); });
@@ -868,7 +896,7 @@ function matDados() { return JSON.stringify({ titulo: $('matTit').value, datum: 
   areas: MAT.areas.map(a => ({ vertices: a.vertices, area_escrita_m2: a.area_escrita_m2 })) }); }
 $('matArq').onchange = async () => {
   const f = $('matArq').files[0]; if (!f) return;
-  $('matRes').style.display = 'none'; $('matInfo').style.color = '#555';
+  $('matRes').style.display = 'none'; matLimpar(); $('matInfo').style.color = '#555';
   $('matInfo').textContent = /pdf$/i.test(f.name) ? 'Lendo o PDF…' : 'Lendo a foto (pode levar até 1 minuto)…';
   const fd = new FormData(); fd.append('arquivo', f);
   try { const r = await fetch(API + '/api/matricula/ler', { method: 'POST', body: fd }); const j = await r.json();
@@ -884,16 +912,48 @@ $('matReconf').onclick = async () => { const fd = new FormData(); fd.append('dad
   try { const r = await fetch(API + '/api/matricula/conferir', { method: 'POST', body: fd }); const j = await r.json(); if (!r.ok) throw new Error(j.detail);
     j.areas.forEach((a, i) => MAT.areas[i].rel = a.rel); matDesenhar(); } catch (e) { alertaMat(e.message); } };
 function alertaMat(t) { $('matInfo').style.color = '#b00020'; $('matInfo').textContent = t; }
+// croqui grátis → Pix (KML_PRECO) → download do KMZ/KML
+let MATJOB = null, matTimer = null;
+const matMoeda = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+function matLimpar() { MATJOB = null; if (matTimer) clearInterval(matTimer); matTimer = null; $('matPrev').style.display = 'none';
+  $('mp_pix').style.display = 'none'; $('mp_btn').disabled = false; $('matKmz').disabled = $('matKml').disabled = true; $('matPag').style.display = ''; }
+function matLiberar() { if (matTimer) clearInterval(matTimer); matTimer = null; $('mp_pix').style.display = 'none'; $('matPag').style.display = 'none';
+  $('matKmz').disabled = $('matKml').disabled = false;
+  $('matInfo').style.color = '#1e7e34'; $('matInfo').textContent = 'Pagamento confirmado. Baixe o KMZ: ele abre direto no Google Earth (computador ou celular).'; }
+$('matCroqui').onclick = async () => {
+  if (!$('matOk').checked) return alertaMat('Marque "Conferi os vértices com o documento" antes de gerar o croqui.');
+  matLimpar(); const fd = new FormData(); fd.append('dados', matDados()); fd.append('confirmo', 'sim');
+  $('matCroqui').disabled = true; $('matInfo').style.color = '#555'; $('matInfo').textContent = 'Gerando o croqui…';
+  try { const r = await fetch(API + '/api/matricula/kml', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r));
+    const j = await r.json(); MATJOB = j.job; $('matImg').src = API + j.previa + '?t=' + Date.now();
+    document.querySelectorAll('.kmlPreco').forEach(x => x.textContent = matMoeda(j.preco));
+    $('matAvFundo').textContent = j.imagem_fundo ? '' : 'Imagem de satélite indisponível agora: o croqui saiu sem fundo. O KMZ abre normalmente no Google Earth.';
+    $('matInfo').textContent = ''; $('matPrev').style.display = 'block'; $('matPrev').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if ($('token').value) matLiberar();
+  } catch (e) { alertaMat(e.message); }
+  $('matCroqui').disabled = false; };
+$('matOk').addEventListener('change', () => { if (!$('matOk').checked) matLimpar(); });
+$('mp_btn').onclick = async () => {
+  if (!MATJOB) return; const doc = $('mp_doc').value.replace(/\D/g, '');
+  if ($('mp_nome').value.trim().length < 3 || (doc.length !== 11 && doc.length !== 14)) return alertaMat('Informe o nome e o CPF (11 dígitos) ou CNPJ (14 dígitos) para gerar o Pix.');
+  const fd = new FormData(); fd.append('nome', $('mp_nome').value); fd.append('cpf_cnpj', $('mp_doc').value); fd.append('email', $('mp_email').value);
+  $('mp_btn').disabled = true;
+  try { const r = await fetch(`${API}/api/pagar/${MATJOB}`, { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r));
+    const j = await r.json(); if (j.pago) return matLiberar();
+    $('mp_img').src = 'data:image/png;base64,' + j.qr_base64; $('mp_txt').value = j.copia_cola; $('mp_pix').style.display = 'block';
+    if (matTimer) clearInterval(matTimer);
+    matTimer = setInterval(async () => { try { const q = await (await fetch(`${API}/api/pagamento/${MATJOB}`)).json(); if (q.pago) matLiberar(); } catch (e) { } }, 5000);
+  } catch (e) { alertaMat(e.message); $('mp_btn').disabled = false; } };
+$('mp_copiar').onclick = () => { $('mp_txt').select(); navigator.clipboard && navigator.clipboard.writeText($('mp_txt').value); };
 async function matBaixar(fmt) {
-  if (!$('matOk').checked) return alertaMat('Marque "Conferi os vértices com o documento" antes de baixar.');
-  const fd = new FormData(); fd.append('dados', matDados()); fd.append('formato', fmt); fd.append('confirmo', 'sim');
-  try { const r = await fetch(API + '/api/matricula/kml', { method: 'POST', body: fd });
-    if (!r.ok) { const j = await r.json(); throw new Error(j.detail); }
-    const b = await r.blob(); const cd = r.headers.get('Content-Disposition') || ''; const m = cd.match(/filename="?([^";]+)"?/);
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = m ? m[1] : 'matricula.' + fmt; document.body.appendChild(a); a.click(); a.remove();
-    $('matInfo').style.color = '#1e7e34'; $('matInfo').textContent = 'Pronto! Abra o arquivo baixado: ele abre direto no Google Earth (computador ou celular).';
+  if (!MATJOB) return;
+  try { const h = $('token').value ? { 'x-admin-token': $('token').value } : {};
+    const r = await fetch(`${API}/api/download/${MATJOB}/${fmt}`, { headers: h }); if (!r.ok) throw new Error(await erroDe(r));
+    const b = await r.blob(); const cd = r.headers.get('Content-Disposition') || ''; const m = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = m ? decodeURIComponent(m[1]) : 'matricula.' + fmt; document.body.appendChild(a); a.click(); a.remove();
   } catch (e) { alertaMat(e.message); } }
 $('matKmz').onclick = () => matBaixar('kmz'); $('matKml').onclick = () => matBaixar('kml');
+fetch(API + '/api/preco').then(r => r.json()).then(j => { if (j.preco_kml) document.querySelectorAll('.kmlPreco').forEach(x => x.textContent = matMoeda(j.preco_kml)); }).catch(() => { });
 
 // ------------------------------------------------------------------ perfil: profissional ou corretor
 function aplicarPerfil(p) {
@@ -920,7 +980,7 @@ async function verificar() {
 verificar();
 
 let dados = null, ordem = [];
-async function erroDe(r) { try { const j = await r.json(); return j.detail || j.erro || JSON.stringify(j); } catch (e) { return 'Erro ' + r.status; } }
+async function erroDe(r) { try { const j = await r.json(); if (Array.isArray(j.detail)) return 'Preencha os campos obrigatórios.'; return j.detail || j.erro || JSON.stringify(j); } catch (e) { return 'Erro ' + r.status; } }
 
 $('btnLer').onclick = async () => {
   $('errLer').textContent = '';

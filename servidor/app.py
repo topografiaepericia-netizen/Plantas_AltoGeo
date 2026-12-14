@@ -15,7 +15,7 @@ Rotas:
   POST /api/rural/gerar               – imóvel rural pelas regras do INCRA: planta + memorial (+ planilha ODS se for certificação)
 
   POST /api/matricula/ler            – foto ou PDF da matrícula georreferenciada → tabela de vértices para conferir (grátis)
-  POST /api/matricula/kml            – vértices conferidos → KML/KMZ para o Google Earth
+  POST /api/matricula/kml            – vértices conferidos → croqui (prévia grátis) + KML/KMZ liberados após o Pix
 
   POST /api/avaliacao/calcular        – avaliação de imóvel: cálculo, graus e avisos (sem gerar documento)
   POST /api/avaliacao/gerar           – laudo NBR 14653 / PTAM / laudo pericial (PDF + Word)
@@ -629,6 +629,11 @@ def download(job: str, tipo: str, request: Request):
     if _tipo_job(d) == 'sigef' and tipo != 'sigef_ods':
         raise HTTPException(404, 'Arquivo não pertence a este trabalho.')
     rel = json.load(open(os.path.join(d, 'saida', 'prancha_conferencias.json')))
+    if _tipo_job(d) == 'kml':                                # matrícula/planta → Google Earth: só o KML e o KMZ
+        if tipo not in ('kml', 'kmz'):
+            raise HTTPException(404, 'Arquivo não pertence a este trabalho.')
+        nm = rel.get('nome_arquivo') or 'Matricula'
+        ARQ[tipo] = (f'prancha.{tipo}', f'{nm}.{tipo}', ARQ[tipo][2])
     if rel['erros']:
         raise HTTPException(409, 'A prancha tem erros bloqueantes e não pode ser baixada.')
     if not _autorizado(request, d):
@@ -1084,7 +1089,7 @@ def _tipo_job(d):
 
 
 def _memorial_ok(d):
-    if _tipo_job(d) == 'locacao':
+    if _tipo_job(d) in ('locacao', 'kml'):
         return True
     if _tipo_job(d) == 'sigef':
         return os.path.exists(os.path.join(d, 'saida', 'sigef_aceite.json'))
@@ -1171,9 +1176,10 @@ async def matricula_conferir(dados: str = Form(...)):
 
 
 @app.post('/api/matricula/kml')
-async def matricula_kml(dados: str = Form(...), formato: str = Form('kmz'), confirmo: str = Form('')):
+async def matricula_kml(dados: str = Form(...), confirmo: str = Form('')):
+    """cria o trabalho do KML/KMZ: croqui (prévia) grátis; o download dos arquivos sai após o Pix (KML_PRECO)"""
     if confirmo != 'sim':
-        raise HTTPException(400, 'Confira a tabela de vértices e marque a confirmação antes de baixar.')
+        raise HTTPException(400, 'Confira a tabela de vértices e marque a confirmação antes de continuar.')
     try:
         d = json.loads(dados)
         areas = d['areas']
@@ -1181,7 +1187,7 @@ async def matricula_kml(dados: str = Form(...), formato: str = Form('kmz'), conf
     except Exception:                                        # noqa: BLE001
         raise HTTPException(400, 'Dados inválidos: cada área precisa de pelo menos 3 vértices.')
     titulo = (str(d.get('titulo') or '').strip() or 'Matrícula')[:80]
-    pms, pts, descs = [], [], []
+    pms, pts, descs, aneis = [], [], [], []
     for i, a in enumerate(areas):
         vs = []
         for v in a['vertices']:
@@ -1202,15 +1208,29 @@ async def matricula_kml(dados: str = Form(...), formato: str = Form('kmz'), conf
         pms.append(kml._pm(nome, 'perimetro', kml._anel(ll), desc))
         pts += [kml._pm(v['nome'], 'vertice', kml._ponto(*c)) for v, c in zip(vs, ll)]
         descs.append(desc)
+        aneis.append((nome if len(areas) == 1 else f'Área {i + 1}', [(c[1], c[0]) for c in ll]))
     texto = kml._doc(titulo, 'Perímetro lido da matrícula/memorial e conferido pelo profissional – Geoprancha.<br>'
                      'Visualização apenas; não substitui levantamento nem peça técnica.<br>' + '<br>'.join(descs),
                      [kml._pasta('Perímetro', pms, aberta=True), kml._pasta('Vértices', pts)])
-    pasta = tempfile.mkdtemp(prefix='matk_')
-    base = os.path.join(pasta, re.sub(r'[^\w\-]+', '_', titulo)[:40] or 'matricula')
-    kml.salvar(base, texto)
-    fmt = 'kml' if formato == 'kml' else 'kmz'
-    return FileResponse(f'{base}.{fmt}', filename=os.path.basename(base) + '.' + fmt,
-                        media_type='application/vnd.google-earth.kmz' if fmt == 'kmz' else 'application/vnd.google-earth.kml+xml')
+    _limpar_antigos()
+    job = uuid.uuid4().hex
+    pasta = os.path.join(JOBS, job)
+    os.makedirs(os.path.join(pasta, 'saida'))
+    open(os.path.join(pasta, 'tipo.txt'), 'w').write('kml')
+    kml.salvar(os.path.join(pasta, 'saida', 'prancha'), texto)
+    todos = [v for _, a in aneis for v in a]
+    clat, clon = sum(v[0] for v in todos) / len(todos), sum(v[1] for v in todos) / len(todos)
+    cam = os.path.join(pasta, 'saida', 'croqui.jpg')
+    _, usou, _ = await run_in_threadpool(croq.croqui, clat, clon, cam, 60, (), 'satelite', 1600, 1000, titulo[:60], aneis)
+    from PIL import Image as PI
+    with PI.open(cam) as im:                                  # prévia (com marca) = o próprio croqui
+        im.convert('RGB').save(os.path.join(pasta, 'previa.jpg'), quality=85)
+    nome_arq = re.sub(r'[^\w\-]+', '_', titulo)[:40].strip('_') or 'Matricula'
+    rel = {'erros': [], 'avisos': [], 'pendencias': [], 'conferencias': descs, 'nome_arquivo': nome_arq}
+    json.dump(rel, open(os.path.join(pasta, 'saida', 'prancha_conferencias.json'), 'w'), ensure_ascii=False)
+    _guardar_job(job)
+    return {'job': job, 'previa': f'/api/previa/{job}.jpg', 'imagem_fundo': usou, 'preco': ext.preco_kml(),
+            'pix_ativo': ext.asaas_ativo()}
 
 
 # ------------------------------------------------------------------ avaliação de imóveis (laudo NBR 14653, PTAM, laudo pericial)
@@ -1366,7 +1386,7 @@ async def diagnostico():
 
 @app.get('/api/preco')
 def preco():
-    return {'preco': ext.preco(), 'pix_ativo': ext.asaas_ativo()}
+    return {'preco': ext.preco(), 'preco_kml': ext.preco_kml(), 'pix_ativo': ext.asaas_ativo()}
 
 
 @app.post('/api/pagar/{job}')
@@ -1388,8 +1408,9 @@ async def pagar(job: str, nome: str = Form(...), cpf_cnpj: str = Form(...), emai
     if os.path.exists(os.path.join(d, 'PAGO')):
         return {'pago': True}
     vence = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+    valor, descr = (ext.preco_kml(), 'Geoprancha – KML/KMZ do perímetro (Google Earth)') if _tipo_job(d) == 'kml' else (None, None)
     try:
-        cob = await run_in_threadpool(ext.criar_cobranca_pix, job, nome.strip(), doc, email.strip(), vence)
+        cob = await run_in_threadpool(ext.criar_cobranca_pix, job, nome.strip(), doc, email.strip(), vence, valor, descr)
     except RuntimeError as e:
         raise HTTPException(502, str(e))
     info = json.dumps({'pagamento_id': cob['id'], 'valor': cob['valor'], 'nome': nome.strip()[:60]}).encode()
