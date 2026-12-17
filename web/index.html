@@ -1348,6 +1348,7 @@ function tabela() {
 $('btnGerar').onclick = async () => {
   $('errGerar').textContent = '';
   if (ordem.length < 3) { $('errGerar').textContent = 'Marque pelo menos 3 vértices do perímetro no desenho.'; return; }
+  try { lembrarRT(RT_GRUPOS[0]); } catch (e) { }
   if (!['r_nome', 'r_tit', 'r_reg'].every(id => $(id).value.trim())) { $('errGerar').textContent = 'Preencha nome, título e registro do responsável técnico (item 5). Eles saem no carimbo e na assinatura.'; $('r_nome').focus(); return; }
   let av = {};
   if ($('c_av').value.trim()) { try { av = JSON.parse($('c_av').value); } catch (e) { $('errGerar').textContent = 'O campo Avançado não é um JSON válido.'; return; } }
@@ -1546,6 +1547,7 @@ $('l_btnLer').onclick = async () => {
 const nomes = id => $(id).value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
 $('l_btnGerar').onclick = async () => {
   $('l_err2').textContent = '';
+  try { lembrarRT(RT_GRUPOS[1]); } catch (e) { }
   if (!['l_rtn', 'l_rtt', 'l_rtr'].every(id => $(id).value.trim())) { $('l_err2').textContent = 'Preencha nome, título e registro do responsável técnico. Eles saem no carimbo.'; $('l_rtn').focus(); return; }
   const mapa = {}; document.querySelectorAll('#l_tbCam select').forEach(s => mapa[decodeURIComponent(s.dataset.cam)] = s.value);
   const refs = [{ nome: document.querySelector('input[name=l_ref]:checked').value === 'meio_fio' ? 'meio-fio' : 'muro', camadas: [...$('l_refCam').selectedOptions].map(o => o.value), pontos: nomes('l_refPts') }];
@@ -2165,9 +2167,42 @@ $('cad_salvar').onclick = () => {
   try { localStorage.setItem('geoprancha_cadastro', JSON.stringify(CAD)); $('cad_info').textContent = 'Cadastro salvo neste navegador.'; }
   catch (e) { $('cad_info').textContent = 'Não foi possível salvar no navegador (use os dados nesta sessão).'; }
   ['r_nome', 'l_rtn', 's_rtn', 'a_rtn', 'r_tit', 'l_rtt', 's_rtt', 'a_rtt', 'r_reg', 'l_rtr', 's_rtr', 'a_rtr'].forEach(id => { if ($(id)) $(id).value = ''; });
-  aplicarCadastro();
+  aplicarCadastro(); if (typeof resumoRT === 'function') resumoRT();
 };
-aplicarCadastro();
+// cadastro preenchido uma vez não é pedido de novo: o RT digitado em qualquer formulário é salvo sozinho,
+// e os campos do RT viram uma linha de resumo ("alterar" reabre). O mesmo vale para os dados do pagador do Pix.
+const RT_GRUPOS = [['r_nome', 'r_tit', 'r_reg', 'r_emp'], ['l_rtn', 'l_rtt', 'l_rtr', 'l_rte'], ['s_rtn', 's_rtt', 's_rtr'], ['a_rtn', 'a_rtt', 'a_rtr']];
+function salvarCAD() { try { localStorage.setItem('geoprancha_cadastro', JSON.stringify(CAD)); } catch (e) { } }
+function lembrarRT(g) {
+  const [n, t, r, e] = g.map(id => ($(id) ? $(id).value.trim() : ''));
+  if (!n || !t || !r) return;
+  if (g[0] === 'a_rtn' && CAD.registro && CAD.registro !== r) return;     // registro de avaliador (CRECI/CAU) não troca o cadastro de agrimensura
+  CAD.nome = n; CAD.titulo = t; CAD.registro = r; if (e) CAD.empresa = e;
+  salvarCAD(); $('cadResumo').textContent = `${CAD.nome} – ${CAD.registro}${CAD.logo ? ' · com logomarca' : ''}`;
+  ['cad_nome', 'cad_tit', 'cad_reg'].forEach((id, i) => { $(id).value = [n, t, r][i]; });
+}
+function resumoRT() {
+  RT_GRUPOS.forEach(g => {
+    const el = $(g[0]); if (!el) return; const lin = el.closest('.linha'); if (!lin) return;
+    let res = lin.previousElementSibling && lin.previousElementSibling.classList.contains('rtRes') ? lin.previousElementSibling : null;
+    if (!res) { res = document.createElement('div'); res.className = 'rtRes'; res.style.cssText = 'font-size:14px;margin:6px 0;padding:8px 10px;background:#eef6f1;border-radius:8px';
+      lin.parentNode.insertBefore(res, lin); }
+    const ok = CAD.nome && CAD.titulo && CAD.registro && g.slice(0, 3).every((id, i) => !$(id).value || $(id).value === [CAD.nome, CAD.titulo, CAD.registro][i]);
+    if (ok) { g.slice(0, 3).forEach((id, i) => { $(id).value = [CAD.nome, CAD.titulo, CAD.registro][i]; }); }
+    res.style.display = ok ? '' : 'none'; lin.style.display = ok ? 'none' : '';
+    res.innerHTML = ok ? `👷 <b>${escH(CAD.nome)}</b> – ${escH(CAD.titulo)} – ${escH(CAD.registro)} <a href="#" style="margin-left:8px;font-size:12px">alterar</a>` : '';
+    const a = res.querySelector('a'); if (a) a.onclick = ev => { ev.preventDefault(); res.style.display = 'none'; lin.style.display = ''; el.focus(); };
+    g.forEach(id => { if ($(id) && !$(id).dataset.rtOk) { $(id).dataset.rtOk = 1; $(id).addEventListener('change', () => lembrarRT(g)); } });
+  });
+}
+// pagador do Pix: guardado neste aparelho (nome, CPF/CNPJ e e-mail) e preenchido nas próximas cobranças
+const PAG_GRUPOS = [['mp_nome', 'mp_doc', 'mp_email'], ['p_nome', 'p_doc', 'p_email'], ['r_pnome', 'r_pdoc', 'r_pemail']];
+let PAG = {}; try { PAG = JSON.parse(localStorage.getItem('geoprancha_pagador') || '{}'); } catch (e) { PAG = {}; }
+PAG_GRUPOS.forEach(g => g.forEach((id, i) => { const el = $(id); if (!el) return; const k = ['nome', 'doc', 'email'][i];
+  if (!el.value && PAG[k]) el.value = PAG[k];
+  el.addEventListener('change', () => { const x = el.value.trim(); if (x) PAG[k] = x; try { localStorage.setItem('geoprancha_pagador', JSON.stringify(PAG)); } catch (e) { } ;
+    PAG_GRUPOS.forEach(h => { const o = $(h[i]); if (o && o !== el && !o.value) o.value = x; }); }); }));
+aplicarCadastro(); resumoRT();
 if (!CAD.nome) $('cadBox').open = true;
 </script>
 </body>
