@@ -69,6 +69,8 @@ details summary{cursor:pointer;font-size:14px;margin:6px 0}
 footer{font-size:12px;color:#777;text-align:center;padding:18px}
 @media(max-width:860px){.res{grid-template-columns:1fr}}
 @media(max-width:640px){header .sl{display:none}#status{white-space:nowrap}}
+@keyframes piscaEtapa{0%{box-shadow:0 0 0 0 rgba(61,220,151,.0)}25%{box-shadow:0 0 0 6px rgba(61,220,151,.55)}100%{box-shadow:0 0 0 0 rgba(61,220,151,0)}}
+.destaque{animation:piscaEtapa 1.6s ease-out 1;border-radius:12px}
 #espera{display:none;margin-top:12px;padding:16px;border-radius:12px;background:#0B4D3B;color:#fff;text-align:center}
 #espera .gira{width:46px;height:46px;margin:0 auto 10px;border:5px solid rgba(255,255,255,.25);border-top-color:#3DDC97;border-radius:50%;animation:gira .9s linear infinite}
 #espera b{display:block;font-size:17px}#espera .et{font-size:14px;opacity:.9;margin-top:4px;min-height:20px}
@@ -888,20 +890,31 @@ function ajustarFinPlanta() {
   $('p_txt').placeholder = finPlanta === 'unificacao' ? 'Mat. 1.234 (182,04): V13, V2, V40, V41\nMat. 5.678 (184,19): V40, V2, V98, V41' : 'Lote 01: V13, V40, V41, V85\nLote 02: V40, V2, V98, V41';
   $('p_tit').textContent = finPlanta === 'unificacao' ? 'Matrículas a unificar (uma por linha: nome (área do registro): pontos em ordem)' : 'Lotes propostos (um por linha: nome: pontos em ordem)';
 }
+// depois de escolher, a tela rola até a etapa seguinte e ela pisca em verde, para o cliente ver o que fazer
+function irProxEtapa(id) {
+  const el = $(id); if (!el) return;
+  setTimeout(() => {
+    const topo = el.getBoundingClientRect().top + scrollY - 12;
+    scrollTo({ top: topo, behavior: 'smooth' });
+    el.classList.remove('destaque'); void el.offsetWidth; el.classList.add('destaque');
+  }, 60);
+}
 FIN.forEach(([t, s, on], i) => { const d = document.createElement('div'); d.className = 'opc' + (i === 0 ? ' sel' : on ? '' : ' off'); d.innerHTML = `<b>${t}</b><span>${s}</span>`;
   if (on) d.onclick = () => { [...$('finalidades').children].forEach(x => x.classList.remove('sel')); d.classList.add('sel');
     modo = t === 'Locação de obra' ? 'locacao' : t === 'Imóvel rural (INCRA)' ? 'sigef' : t.startsWith('KML') ? 'kml' : t === 'Avaliação de imóvel' ? 'aval' : 'planta';
     if (FIN_PLANTA[t]) { finPlanta = FIN_PLANTA[t]; ajustarFinPlanta(); } $('fluxoPlanta').style.display = modo === 'planta' ? 'block' : 'none';
     $('fluxoLoc').style.display = modo === 'locacao' ? 'block' : 'none'; $('fluxoSigef').style.display = modo === 'sigef' ? 'block' : 'none'; $('fluxoAval').style.display = modo === 'aval' ? 'block' : 'none';
     $('matBox').style.display = modo === 'kml' ? 'block' : 'none';
-    $('formatos').style.display = (modo === 'sigef' || modo === 'aval' || modo === 'kml') ? 'none' : ''; $('resultado').style.display = 'none'; };
+    $('formatos').style.display = (modo === 'sigef' || modo === 'aval' || modo === 'kml') ? 'none' : ''; $('resultado').style.display = 'none';
+    irProxEtapa({ locacao: 'fluxoLoc', sigef: 'fluxoSigef', kml: 'matBox', aval: 'fluxoAval' }[modo] || 'formatos'); };
   $('finalidades').appendChild(d); });
 // folha: automática (o sistema escolhe pelo tamanho do imóvel e da tabela) ou A3 a A0 pedida pelo profissional
 let folhaSel = '';
 [['', 'Automática', 'pelo tamanho'], ['A3', 'A3', '420 x 297'], ['A2', 'A2', '594 x 420'], ['A1', 'A1', '841 x 594'], ['A0', 'A0', '1189 x 841'], ['A4', 'A4', 'em breve']].forEach(([f, t, s]) => {
   const d = document.createElement('div'); const on = f !== 'A4';
   d.className = 'opc' + (f === '' ? ' sel' : on ? '' : ' off'); d.style.minWidth = '70px'; d.innerHTML = `<b>${t}</b><span>${s}</span>`;
-  if (on) d.onclick = () => { [...$('formatos').children].forEach(x => x.classList.remove('sel')); d.classList.add('sel'); folhaSel = f; };
+  if (on) d.onclick = () => { [...$('formatos').children].forEach(x => x.classList.remove('sel')); d.classList.add('sel'); folhaSel = f;
+    if (modo === 'planta' || modo === 'locacao') irProxEtapa(modo === 'locacao' ? 'fluxoLoc' : 'fluxoPlanta'); };
   $('formatos').appendChild(d); });
 
 // ------------------------------------------------------------------ Matrícula → Google Earth
