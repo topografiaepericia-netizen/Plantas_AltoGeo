@@ -71,6 +71,7 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 @media(max-width:640px){header .sl{display:none}#status{white-space:nowrap}}
 @keyframes piscaEtapa{0%{box-shadow:0 0 0 0 rgba(61,220,151,.0)}25%{box-shadow:0 0 0 6px rgba(61,220,151,.55)}100%{box-shadow:0 0 0 0 rgba(61,220,151,0)}}
 .destaque{animation:piscaEtapa 1.6s ease-out 1;border-radius:12px}
+.etapaFut{opacity:.45}h2.etapaFut::after{content:'  🔒 depois de ler o arquivo';font-size:12px;font-weight:600;color:#777}div.etapaFut{font-size:13px;color:#555}
 #espera{display:none;margin-top:12px;padding:16px;border-radius:12px;background:#0B4D3B;color:#fff;text-align:center}
 #espera .gira{width:46px;height:46px;margin:0 auto 10px;border:5px solid rgba(255,255,255,.25);border-top-color:#3DDC97;border-radius:50%;animation:gira .9s linear infinite}
 #espera b{display:block;font-size:17px}#espera .et{font-size:14px;opacity:.9;margin-top:4px;min-height:20px}
@@ -264,10 +265,6 @@ body.corretor .a_naoCor{display:none}
 
 
 <div id="fluxoPlanta">
-<div class="card" style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-  <span style="font-size:13px">Quer ver como fica antes? Gere a prancha de exemplo (Florianópolis) com um clique.</span>
-  <button id="btnExemplo" type="button">Gerar exemplo</button><span id="infoExemplo" style="font-size:12px;color:#777"></span>
-</div>
 <h2>2. Levantamento de campo</h2>
 <div class="card">
   <div class="linha">
@@ -276,6 +273,17 @@ body.corretor .a_naoCor{display:none}
     <span id="infoLer" style="font-size:13px;color:#555"></span>
   </div>
   <div class="err" id="errLer"></div>
+</div>
+
+<div id="proxEtapas">
+  <h2 class="etapaFut">3. Perímetro</h2>
+  <div class="card etapaFut">Os vértices do levantamento aparecem aqui: clique neles em sentido horário, começando pela frente.</div>
+  <h2 class="etapaFut">4. Confrontantes</h2>
+  <div class="card etapaFut">Nome, matrícula ou inscrição de quem confronta em cada lado.</div>
+  <h2 class="etapaFut">5. Dados da planta e do carimbo</h2>
+  <div class="card etapaFut">Proprietário, endereço, matrícula, ART/TRT e responsável técnico.</div>
+  <h2 class="etapaFut">6. Gerar</h2>
+  <div class="card etapaFut">Prévia da prancha grátis; PDF, DXF e memorial depois do Pix.</div>
 </div>
 
 <div id="passo3" style="display:none">
@@ -859,7 +867,7 @@ body.corretor .a_naoCor{display:none}
 </div>
 </div>
 </main>
-<footer>Geoprancha – plantas topográficas, memoriais descritivos e locação de obra (fase de testes)</footer>
+<footer>Geoprancha – plantas topográficas, memoriais descritivos, locação de obra, KML e laudos de avaliação</footer>
 
 <script>
 const API = location.hostname.endsWith('netlify.app') ? 'https://altogeo-motor.onrender.com' : '';   // tela servida pelo próprio servidor (onrender.com ou geoprancha.com.br)
@@ -1111,7 +1119,7 @@ $('btnLer').onclick = async () => {
     if (!r.ok) throw new Error(await erroDe(r));
     dados = await r.json(); ordem = [];
     $('infoLer').innerHTML = `<span class="ok">${dados.formato}: ${dados.pontos.length} pontos, ${dados.linhas.length} linhas.</span>` + (dados.avisos.length ? ' Avisos: ' + dados.avisos.join(' | ') : '');
-    $('passo3').style.display = 'block'; desenhar(); tabela();
+    $('passo3').style.display = 'block'; $('proxEtapas').style.display = 'none'; desenhar(); tabela();
   } catch (e) { $('errLer').textContent = e.message; $('infoLer').textContent = ''; }
   $('btnLer').disabled = false;
 };
@@ -1292,7 +1300,7 @@ $('btnPagar').onclick = async () => {
 $('btnCopiar').onclick = () => { $('pixTxt').select(); navigator.clipboard && navigator.clipboard.writeText($('pixTxt').value); };
 $('token').oninput = () => { const t = !!$('token').value; ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i => $(i).disabled = !t); };
 fetch(API + '/api/preco').then(r => r.json()).then(j => { $('preco').textContent = j.preco.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); if (!j.pix_ativo) $('btnPagar').title = 'Pix ainda não configurado no servidor'; }).catch(() => { });
-$('btnExemplo').onclick = async () => {
+if ($('btnExemplo')) $('btnExemplo').onclick = async () => {
   $('btnExemplo').disabled = true; $('infoExemplo').textContent = 'gerando… (no plano grátis pode levar 1 a 2 minutos)';
   try { const r = await fetch(API + '/api/exemplo', { method: 'POST' }); const j = await r.json(); if (!r.ok || j.erro) throw new Error(j.erro || j.detail || 'Erro ' + r.status); mostrar(j); $('infoExemplo').textContent = ''; }
   catch (e) { $('infoExemplo').textContent = e.message; }
