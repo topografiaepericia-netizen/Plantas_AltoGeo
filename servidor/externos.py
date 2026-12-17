@@ -209,6 +209,20 @@ def avisar_venda(titulo, texto):
         return False
 
 
+def avisar_suporte(titulo, texto):
+    """mensagem de suporte do formulário do app: push no celular (mesmo canal NTFY_TOPIC das vendas)"""
+    canal = os.environ.get('NTFY_TOPIC', '').strip()
+    if not canal:
+        return False
+    try:
+        st, _ = _req('POST', f'https://ntfy.sh/{urllib.parse.quote(canal)}',
+                     {'Title': titulo.encode('utf-8').decode('latin-1', 'ignore'), 'Tags': 'speech_balloon', 'Priority': 'high'},
+                     bruto=texto.encode('utf-8'), timeout=10)
+        return st == 200
+    except Exception:                                # noqa: BLE001
+        return False
+
+
 def apagar(chave):
     if not armazem_ativo():
         return

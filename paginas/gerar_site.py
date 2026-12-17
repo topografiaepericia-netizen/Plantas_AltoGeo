@@ -372,6 +372,7 @@ def pagina(p):
 <footer><div class="in">
 <ul>{rodape}<li><a href="/app?perfil=corretor">Área do corretor</a></li></ul>
 <p>Geoprancha · plantas topográficas e memoriais descritivos no navegador. A responsabilidade técnica é do profissional que assina.</p>
+<p>Suporte: <a href="mailto:suporte@geoprancha.com.br">suporte@geoprancha.com.br</a> · <a href="/app?suporte=1">Fale com o suporte</a></p>
 </div></footer>
 </body>
 </html>

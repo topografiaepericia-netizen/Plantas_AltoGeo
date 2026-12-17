@@ -72,6 +72,10 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 @keyframes piscaEtapa{0%{box-shadow:0 0 0 0 rgba(61,220,151,.0)}25%{box-shadow:0 0 0 6px rgba(61,220,151,.55)}100%{box-shadow:0 0 0 0 rgba(61,220,151,0)}}
 .destaque{animation:piscaEtapa 1.6s ease-out 1;border-radius:12px}
 .etapaFut{opacity:.45}h2.etapaFut::after{content:'  🔒 depois de ler o arquivo';font-size:12px;font-weight:600;color:#777}div.etapaFut{font-size:13px;color:#555}
+#btnSup{position:fixed;right:14px;bottom:14px;z-index:70;background:var(--marca);color:#fff;border:0;border-radius:24px;padding:10px 16px;font:inherit;font-weight:800;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
+#supTela{display:none;position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.45);align-items:center;justify-content:center;padding:14px}
+#supTela .supCx{position:relative;background:#fff;border-radius:14px;padding:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto}
+#supFechar{position:absolute;right:10px;top:8px;border:0;background:none;font-size:20px;cursor:pointer}
 #espera{display:none;margin-top:12px;padding:16px;border-radius:12px;background:#0B4D3B;color:#fff;text-align:center}
 #espera .gira{width:46px;height:46px;margin:0 auto 10px;border:5px solid rgba(255,255,255,.25);border-top-color:#3DDC97;border-radius:50%;animation:gira .9s linear infinite}
 #espera b{display:block;font-size:17px}#espera .et{font-size:14px;opacity:.9;margin-top:4px;min-height:20px}
@@ -867,7 +871,21 @@ body.corretor .a_naoCor{display:none}
 </div>
 </div>
 </main>
-<footer>Geoprancha – plantas topográficas, memoriais descritivos, locação de obra, KML e laudos de avaliação</footer>
+<footer>Geoprancha – plantas topográficas, memoriais descritivos, locação de obra, KML e laudos de avaliação<br>
+  Suporte: <a href="mailto:suporte@geoprancha.com.br">suporte@geoprancha.com.br</a> · <a href="#" id="abrirSup">Fale com o suporte</a></footer>
+<button type="button" id="btnSup" aria-label="Fale com o suporte">💬 Suporte</button>
+<div id="supTela" role="dialog" aria-modal="true" aria-labelledby="supTit">
+  <div class="supCx">
+    <button type="button" id="supFechar" aria-label="Fechar">✕</button>
+    <h2 id="supTit" style="margin:0 0 4px">Fale com o suporte</h2>
+    <p style="font-size:13px;color:#555;margin:0 0 10px">Escreva sua dúvida ou o problema. Respondemos pelo e-mail ou WhatsApp que você informar. Também pode escrever para <a href="mailto:suporte@geoprancha.com.br">suporte@geoprancha.com.br</a>.</p>
+    <label class="campo">Seu nome<input id="sup_nome" autocomplete="name"></label>
+    <label class="campo">E-mail ou WhatsApp para resposta<input id="sup_cont" autocomplete="email"></label>
+    <label class="campo">Mensagem<textarea id="sup_msg" rows="5" style="width:100%"></textarea></label>
+    <button type="button" id="sup_env" style="margin-top:8px;background:var(--marca);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:800;cursor:pointer">Enviar mensagem</button>
+    <div id="sup_info" style="font-size:13px;margin-top:8px"></div>
+  </div>
+</div>
 
 <script>
 const API = location.hostname.endsWith('netlify.app') ? 'https://altogeo-motor.onrender.com' : '';   // tela servida pelo próprio servidor (onrender.com ou geoprancha.com.br)
@@ -1080,6 +1098,21 @@ document.querySelectorAll('[data-troca]').forEach(b => b.onclick = () => aplicar
   let ult = null; try { ult = localStorage.getItem('geoprancha_perfil'); } catch (e) {}
   document.querySelectorAll('#perfilTela [data-perfil]').forEach(b => b.classList.toggle('ultimo', b.dataset.perfil === ult));
   aplicarPerfil(q === 'corretor' || q === 'profissional' ? q : null); })();
+
+// suporte: formulário (push no celular do dono + cópia guardada) e e-mail suporte@geoprancha.com.br
+function supAbrir(e) { if (e) e.preventDefault(); $('supTela').style.display = 'flex'; $('sup_info').textContent = ''; setTimeout(() => $('sup_nome').focus(), 50); }
+$('btnSup').onclick = supAbrir; $('abrirSup').onclick = supAbrir;
+$('supFechar').onclick = () => { $('supTela').style.display = 'none'; };
+$('supTela').onclick = e => { if (e.target === $('supTela')) $('supTela').style.display = 'none'; };
+$('sup_env').onclick = async () => {
+  const fd = new FormData(); fd.append('nome', $('sup_nome').value); fd.append('contato', $('sup_cont').value); fd.append('mensagem', $('sup_msg').value);
+  fd.append('job', (typeof job === 'string' && job) || (typeof MATJOB === 'string' && MATJOB) || ''); fd.append('pagina', location.pathname + location.search);
+  $('sup_env').disabled = true; $('sup_info').style.color = '#555'; $('sup_info').textContent = 'Enviando…';
+  try { const r = await fetch(API + '/api/suporte', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r));
+    $('sup_info').style.color = '#1e7e34'; $('sup_info').textContent = 'Mensagem enviada. Vamos responder pelo contato que você informou.'; $('sup_msg').value = '';
+  } catch (e) { $('sup_info').style.color = '#b00020'; $('sup_info').textContent = e.message + ' – se preferir, escreva para suporte@geoprancha.com.br.'; }
+  $('sup_env').disabled = false; };
+if (new URLSearchParams(location.search).get('suporte')) setTimeout(supAbrir, 300);
 
 // app instalável (PWA): ícone na tela inicial, abre em tela cheia
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });

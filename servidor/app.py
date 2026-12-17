@@ -235,6 +235,36 @@ def _pulsar():
     threading.Thread(target=ext.pulso_banco, daemon=True).start()
 
 
+SUPORTE_EMAIL = os.environ.get('SUPORTE_EMAIL', 'suporte@geoprancha.com.br')
+_SUP_USO = defaultdict(list)
+
+
+@app.post('/api/suporte')
+async def suporte(request: Request, nome: str = Form(''), contato: str = Form(...), mensagem: str = Form(...),
+                  job: str = Form(''), pagina: str = Form('')):
+    """formulário "Fale com o suporte": push no celular do dono + cópia guardada no armazenamento (suporte/AAAA-MM-DD/...json)"""
+    contato, mensagem = contato.strip()[:200], mensagem.strip()[:4000]
+    if len(contato) < 5 or len(mensagem) < 5:
+        raise HTTPException(400, 'Informe um e-mail ou WhatsApp para resposta e escreva a mensagem.')
+    ip = (request.headers.get('x-forwarded-for') or (request.client.host if request.client else '?')).split(',')[0].strip()
+    agora = time.time()
+    _SUP_USO[ip] = [t for t in _SUP_USO[ip] if agora - t < 3600]
+    if len(_SUP_USO[ip]) >= 5:
+        raise HTTPException(429, f'Muitas mensagens seguidas. Tente de novo em uma hora ou escreva para {SUPORTE_EMAIL}.')
+    _SUP_USO[ip].append(agora)
+    reg = {'quando': datetime.datetime.now().isoformat(timespec='seconds'), 'nome': nome.strip()[:120], 'contato': contato,
+           'mensagem': mensagem, 'trabalho': re.sub(r'[^0-9a-f]', '', job)[:32], 'pagina': pagina[:200]}
+    chave = f"suporte/{reg['quando'][:10]}/{uuid.uuid4().hex[:10]}.json"
+    try:
+        await run_in_threadpool(ext.guardar_bytes, json.dumps(reg, ensure_ascii=False, indent=1).encode(), chave)
+    except Exception:                                        # noqa: BLE001
+        pass
+    txt = f"{reg['nome'] or 'Sem nome'} – {contato}\n{mensagem}" + (f"\nTrabalho: {reg['trabalho']}" if reg['trabalho'] else '')
+    await run_in_threadpool(ext.avisar_suporte, 'Geoprancha - suporte', txt)
+    print(f'[suporte] {reg["quando"]} {contato}: {mensagem[:200]!r}', flush=True)
+    return {'ok': True, 'email': SUPORTE_EMAIL}
+
+
 @app.get('/api/saude')
 def saude():
     _pulsar()
