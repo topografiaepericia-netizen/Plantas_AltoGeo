@@ -160,3 +160,138 @@ def aplicar_padroes(cfg, regras, aplicar, validar=None):
         return cfg, []
     novo, msgs = aplicar(cfg, alt)
     return novo, [m for m in msgs if '=' in m]
+
+
+# ------------------------------------------------------------------ regras da REGIÃO (município)
+# Exigência de prefeitura, cartório (RI) ou órgão de um município, aprendida com o ajuste de um profissional.
+# Vale para TODOS os profissionais daquele município, mas só depois que o dono do Geoprancha aprovar
+# (pedido do dono, dez/2026: "cada um que fizer ajustes, aprenda a maneira para aquela região – e pergunte pra mim o que acho").
+# Enquanto pendente, vale só para quem ensinou (ela também fica nas regras dele).
+import unicodedata
+import uuid as _uuid
+
+
+def municipio_chave(texto):
+    """'Itapema/SC', 'ITAPEMA - SC', 'Itapema' → 'itapema-sc' (ou 'itapema' sem UF)"""
+    t = unicodedata.normalize('NFKD', str(texto or '')).encode('ascii', 'ignore').decode().lower()
+    t = re.sub(r'[^a-z0-9]+', ' ', t).strip()
+    if not t:
+        return None
+    partes = t.split()
+    uf = partes[-1] if len(partes) > 1 and len(partes[-1]) == 2 else ''
+    nome = ' '.join(partes[:-1] if uf else partes)
+    return re.sub(r'\s+', '-', nome) + (f'-{uf}' if uf else '')
+
+
+def _municipio_cfg(cfg):
+    c = (cfg or {}).get('carimbo') or {}
+    return c.get('municipio') or (cfg or {}).get('municipio') or ''
+
+
+def _reg_carregar(m):
+    vazio = {'municipio': m, 'regras': []}
+    bruto = None
+    try:
+        bruto = ext.buscar(f'regras/regiao/{m}.json')
+    except Exception:                                # noqa: BLE001
+        bruto = None
+    p = os.path.join(LOCAL, 'regiao', f'{m}.json')
+    if bruto is None and os.path.exists(p):
+        bruto = open(p, 'rb').read()
+    try:
+        d = json.loads(bruto) if bruto else vazio
+        return d if isinstance(d.get('regras'), list) else vazio
+    except Exception:                                # noqa: BLE001
+        return vazio
+
+
+def _reg_salvar(m, d):
+    os.makedirs(os.path.join(LOCAL, 'regiao'), exist_ok=True)
+    corpo = json.dumps(d, ensure_ascii=False, indent=1).encode()
+    open(os.path.join(LOCAL, 'regiao', f'{m}.json'), 'wb').write(corpo)
+    try:
+        ext.guardar_bytes(corpo, f'regras/regiao/{m}.json')
+        idx = set(json.loads(ext.buscar('regras/regiao/_indice.json') or b'[]'))
+        if m not in idx:
+            idx.add(m)
+            ext.guardar_bytes(json.dumps(sorted(idx)).encode(), 'regras/regiao/_indice.json')
+    except Exception:                                # noqa: BLE001
+        pass
+
+
+def propor_regiao(cfg, texto, finalidade='todas', padrao=None, orgao='', validar=None):
+    """proposta de regra regional (fica PENDENTE até o dono aprovar). Devolve (ok, msg, proposta|None)."""
+    mun_txt = _municipio_cfg(cfg)
+    m = municipio_chave(mun_txt)
+    if not m:
+        return False, 'Sem o município no carimbo não dá para ligar a regra à região.', None
+    texto = re.sub(r'\s+', ' ', str(texto or '')).strip()[:500]
+    if len(texto) < 5:
+        return False, 'Regra vazia.', None
+    pad = [{'campo': a['campo'], 'valor': a.get('valor')} for a in (padrao or [])
+           if a and a.get('campo') and (validar is None or validar(a['campo']))]
+    with _trava:
+        d = _reg_carregar(m)
+        d['municipio_nome'] = mun_txt
+        igual = next((r for r in d['regras'] if r['texto'].lower() == texto.lower()), None)
+        if igual:
+            autores = set(igual.get('autores', []))
+            autores.add(chave(cfg) or '?')
+            igual['autores'] = sorted(autores)
+            return True, ('Essa exigência da região já está ' + ('aprovada.' if igual['status'] == 'aprovada' else 'aguardando aprovação.')), None
+        r = {'id': _uuid.uuid4().hex[:10], 'texto': texto, 'finalidade': str(finalidade or 'todas').lower(), 'padrao': pad,
+             'orgao': str(orgao or '')[:120], 'status': 'pendente', 'autores': [chave(cfg) or '?'],
+             'data': datetime.date.today().isoformat()}
+        d['regras'].append(r)
+        _reg_salvar(m, d)
+    return True, f'Proposta de exigência da região ({mun_txt}) enviada para aprovação: {texto}', dict(r, municipio=m, municipio_nome=mun_txt)
+
+
+def da_regiao(cfg, so_aprovadas=True):
+    m = municipio_chave(_municipio_cfg(cfg))
+    if not m:
+        return []
+    return [r for r in _reg_carregar(m)['regras'] if (r['status'] == 'aprovada' or not so_aprovadas)]
+
+
+def regiao_para_prompt(cfg, finalidade):
+    regs = [r for r in da_regiao(cfg) if vale(r, finalidade)]
+    if not regs:
+        return '(nenhuma exigência aprovada para este município)'
+    return '\n'.join(f"- {r['texto']}" + (f" [{r['orgao']}]" if r.get('orgao') else '') for r in regs)
+
+
+def pendentes():
+    """todas as propostas (para o painel do dono), mais novas primeiro"""
+    try:
+        idx = json.loads(ext.buscar('regras/regiao/_indice.json') or b'[]')
+    except Exception:                                # noqa: BLE001
+        idx = []
+    pasta = os.path.join(LOCAL, 'regiao')
+    if os.path.isdir(pasta):
+        idx = sorted(set(idx) | {f[:-5] for f in os.listdir(pasta) if f.endswith('.json') and not f.startswith('_')})
+    out = []
+    for m in idx:
+        d = _reg_carregar(m)
+        for r in d['regras']:
+            out.append(dict(r, municipio=m, municipio_nome=d.get('municipio_nome', m), n_autores=len(r.get('autores', []))))
+    return sorted(out, key=lambda r: (r['status'] != 'pendente', r['data']), reverse=False)
+
+
+def decidir(m, rid, decisao, texto=None):
+    """decisao: aprovar | recusar | remover"""
+    m = municipio_chave(m) or m
+    with _trava:
+        d = _reg_carregar(m)
+        r = next((x for x in d['regras'] if x['id'] == rid), None)
+        if not r:
+            return False, 'Regra não encontrada.'
+        if decisao == 'remover':
+            d['regras'].remove(r)
+        else:
+            r['status'] = 'aprovada' if decisao == 'aprovar' else 'recusada'
+            r['decidida'] = datetime.date.today().isoformat()
+            if texto and len(texto.strip()) >= 5:
+                r['texto'] = re.sub(r'\s+', ' ', texto).strip()[:500]
+        _reg_salvar(m, d)
+    return True, 'ok'

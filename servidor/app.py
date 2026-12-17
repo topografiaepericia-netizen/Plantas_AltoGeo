@@ -223,6 +223,12 @@ def _autorizado(request: Request, job_dir: str) -> bool:
     return os.path.exists(os.path.join(job_dir, 'PAGO'))      # gravado pelo aviso do Pix (ou pela consulta ao Asaas)
 
 
+def _admin(request: Request) -> bool:
+    token = os.environ.get('ADMIN_TOKEN', '')
+    enviado = request.headers.get('x-admin-token') or ''
+    return bool(token and enviado and secrets.compare_digest(token, enviado))
+
+
 # ------------------------------------------------------------------ rotas
 _PULSO = {'ultimo': 0.0}
 
@@ -334,7 +340,7 @@ async def gerar(levantamento: UploadFile = File(...), config: str = Form(...), s
         cfg['situacao_img'] = os.path.basename(await _salvar(situacao, pasta, 'situacao', EXT_IMG))
     cfg.pop('saida', None)
     try:                                                     # correções gravadas do profissional que viram padrão
-        cfg, aplicados = regras.aplicar_padroes(cfg, regras.do_profissional(cfg), chat.aplicar, chat.permitido_padrao)
+        cfg, aplicados = regras.aplicar_padroes(cfg, regras.do_profissional(cfg) + regras.da_regiao(cfg), chat.aplicar, chat.permitido_padrao)
         if aplicados:
             cfg['regras_aplicadas'] = aplicados
     except Exception:                                        # noqa: BLE001
@@ -538,9 +544,22 @@ async def chat_prancha(job: str, mensagem: str = Form(''), anexos: list[UploadFi
              for l in dm['per']['lados']] + [{'area_m2': round(dm['per']['area'], 2), 'perimetro_m': round(dm['per']['perimetro'], 2)}]
 
     fin = cfg.get('finalidade') or 'planialtimetrico'
+    def _gravar(t, f, p, abr='minha', orgao=''):
+        ok, m = regras.gravar(cfg, t, f, p, validar=chat.permitido_padrao)       # vale na hora para quem ensinou
+        if ok and abr == 'regiao':                                               # e vai para a aprovação do dono
+            ok2, m2, prop = regras.propor_regiao(cfg, t, f, p, orgao, validar=chat.permitido_padrao)
+            if prop:
+                ext.avisar_suporte('Geoprancha - regra da região para aprovar',
+                                   f"{prop['municipio_nome']} ({prop.get('orgao') or 'órgão não informado'}):\n{prop['texto']}\n"
+                                   f"Aprovar: {os.environ.get('SITE_URL', 'https://geoprancha.com.br')}/app?admin=regras")
+            m = m + ' ' + m2
+        return ok, m
+
     reg = SimpleNamespace(
-        texto=lambda: regras.para_prompt(regras.do_profissional(cfg), fin),
-        gravar=lambda t, f, p: regras.gravar(cfg, t, f, p, validar=chat.permitido_padrao),
+        texto=lambda: regras.para_prompt(regras.do_profissional(cfg), fin)
+        + '\n\nEXIGÊNCIAS APROVADAS DA REGIÃO (' + str((cfg.get('carimbo') or {}).get('municipio') or 'município não informado') + '):\n'
+        + regras.regiao_para_prompt(cfg, fin),
+        gravar=_gravar,
         esquecer=lambda n: regras.esquecer(cfg, n))
 
     def _fazer():
@@ -634,6 +653,26 @@ def previa(job: str):
     if not os.path.exists(p):
         raise HTTPException(404, 'Prévia não disponível.')
     return FileResponse(p, media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
+
+
+@app.get('/api/admin/regras_regiao')
+def admin_regras_regiao(request: Request):
+    """painel do dono: exigências da região propostas pelos profissionais (pendentes, aprovadas, recusadas)"""
+    if not _admin(request):
+        raise HTTPException(403, 'Só o administrador.')
+    return {'regras': regras.pendentes()}
+
+
+@app.post('/api/admin/regras_regiao')
+def admin_decidir(request: Request, municipio: str = Form(...), id: str = Form(...), decisao: str = Form(...), texto: str = Form('')):
+    if not _admin(request):
+        raise HTTPException(403, 'Só o administrador.')
+    if decisao not in ('aprovar', 'recusar', 'remover'):
+        raise HTTPException(400, 'Decisão inválida.')
+    ok, m = regras.decidir(municipio, id, decisao, texto)
+    if not ok:
+        raise HTTPException(404, m)
+    return {'ok': True}
 
 
 @app.get('/api/trabalho/{job}')

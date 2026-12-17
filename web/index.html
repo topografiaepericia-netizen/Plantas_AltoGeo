@@ -882,6 +882,17 @@ body.corretor .a_naoCor{display:none}
 <footer>Geoprancha – plantas topográficas, memoriais descritivos, locação de obra, KML e laudos de avaliação<br>
   Suporte: <a href="mailto:suporte@geoprancha.com.br">suporte@geoprancha.com.br</a> · <a href="#" id="abrirSup">Fale com o suporte</a></footer>
 <button type="button" id="btnSup" aria-label="Fale com o suporte">💬 Suporte</button>
+<div id="admTela" role="dialog" aria-modal="true" aria-labelledby="admTit" style="display:none;position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.45);align-items:center;justify-content:center;padding:14px">
+  <div class="supCx" style="max-width:720px">
+    <button type="button" id="admFechar" aria-label="Fechar" style="position:absolute;right:10px;top:8px;border:0;background:none;font-size:20px;cursor:pointer">✕</button>
+    <h2 id="admTit" style="margin:0 0 4px">Exigências da região – aprovação</h2>
+    <p style="font-size:12px;color:#666;margin:0 0 10px">Ajustes que os profissionais marcaram como exigência de prefeitura, cartório ou órgão do município. Aprovada, passa a valer para todos os profissionais daquele município. Você pode corrigir o texto antes de aprovar.</p>
+    <div class="linha" id="admLogin"><label class="campo">Chave de administrador<input type="password" id="admChave" autocomplete="off"></label>
+      <button type="button" id="admEntrar">Entrar</button></div>
+    <div id="admLista"></div>
+    <div id="admInfo" style="font-size:13px;margin-top:8px"></div>
+  </div>
+</div>
 <div id="mtTela" role="dialog" aria-modal="true" aria-labelledby="mtTit">
   <div class="supCx" style="max-width:640px">
     <button type="button" id="mtFechar" aria-label="Fechar">✕</button>
@@ -1176,6 +1187,35 @@ async function mtAbrir(id) {
 }
 { const tq = new URLSearchParams(location.search).get('trabalho');           // link do trabalho
   if (tq && /^[0-9a-f]{32}$/.test(tq)) setTimeout(() => { if ($('perfilTela').style.display !== 'none') aplicarPerfil(document.body.classList.contains('corretor') ? 'corretor' : 'profissional'); mtAbrir(tq); }, 400); }
+
+// ------------------------------------------------------------------ painel do dono: exigências da região (/app?admin=regras)
+const admTok = () => { try { return sessionStorage.getItem('geoprancha_adm') || ''; } catch (e) { return ''; } };
+async function admCarregar() {
+  $('admInfo').textContent = 'Carregando…'; $('admInfo').style.color = '#555';
+  try { const r = await fetch(API + '/api/admin/regras_regiao', { headers: { 'x-admin-token': admTok() } });
+    if (r.status === 403) { $('admLogin').style.display = ''; $('admLista').innerHTML = ''; $('admInfo').textContent = 'Informe a chave de administrador.'; return; }
+    if (!r.ok) throw new Error(await erroDe(r)); const j = await r.json(); $('admLogin').style.display = 'none';
+    const st = { pendente: '⏳ aguardando', aprovada: '✔ aprovada', recusada: '✕ recusada' };
+    $('admLista').innerHTML = j.regras.length ? j.regras.map(x => `<div class="mtItem" style="align-items:flex-start">
+        <div class="mtTx"><b>${escH(x.municipio_nome || x.municipio)}</b>${x.orgao ? ' · ' + escH(x.orgao) : ''} <span class="mtSt ${x.status === 'aprovada' ? 'ok' : 'pv'}">${st[x.status] || x.status}</span><br>
+          <textarea data-adm-txt="${x.id}" rows="2" style="width:100%;margin-top:4px;font:inherit;font-size:13px">${escH(x.texto)}</textarea>
+          <span style="color:#777">${x.finalidade === 'todas' ? 'todas as finalidades' : escH(x.finalidade)} · ${x.n_autores} profissional(is) · ${escH(x.data)}</span></div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button type="button" class="pri" data-adm="aprovar" data-m="${x.municipio}" data-id="${x.id}">Aprovar</button>
+          <button type="button" data-adm="recusar" data-m="${x.municipio}" data-id="${x.id}">Recusar</button>
+          <button type="button" data-adm="remover" data-m="${x.municipio}" data-id="${x.id}" title="Apagar de vez">🗑</button></div></div>`).join('')
+      : '<p style="font-size:14px;color:#555">Nenhuma exigência proposta ainda.</p>';
+    $('admLista').querySelectorAll('[data-adm]').forEach(b => b.onclick = async () => {
+      const fd = new FormData(); fd.append('municipio', b.dataset.m); fd.append('id', b.dataset.id); fd.append('decisao', b.dataset.adm);
+      fd.append('texto', (document.querySelector(`[data-adm-txt="${b.dataset.id}"]`) || {}).value || '');
+      const r2 = await fetch(API + '/api/admin/regras_regiao', { method: 'POST', body: fd, headers: { 'x-admin-token': admTok() } });
+      if (!r2.ok) { $('admInfo').style.color = '#b00020'; $('admInfo').textContent = await erroDe(r2); return; } admCarregar(); });
+    $('admInfo').textContent = '';
+  } catch (e) { $('admInfo').style.color = '#b00020'; $('admInfo').textContent = e.message; }
+}
+$('admEntrar').onclick = () => { try { sessionStorage.setItem('geoprancha_adm', $('admChave').value); } catch (e) { } $('admChave').value = ''; admCarregar(); };
+$('admFechar').onclick = () => { $('admTela').style.display = 'none'; };
+if (new URLSearchParams(location.search).get('admin') === 'regras') setTimeout(() => { if ($('perfilTela').style.display !== 'none') aplicarPerfil('profissional'); $('admTela').style.display = 'flex'; admCarregar(); }, 300);
 
 // suporte: formulário (push no celular do dono + cópia guardada) e e-mail suporte@geoprancha.com.br
 function supAbrir(e) { if (e) e.preventDefault(); $('supTela').style.display = 'flex'; $('sup_info').textContent = ''; setTimeout(() => $('sup_nome').focus(), 50); }

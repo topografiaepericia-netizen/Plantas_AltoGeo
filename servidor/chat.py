@@ -40,6 +40,11 @@ Regras invioláveis:
   não vira regra. Se não estiver claro se vale para sempre, pergunte. Quando a regra for um valor fixo de campo configurável
   (ex.: levantamento_info.datum_vertical, normas, mestra, equidistancia), mande também em padrao, para ser aplicada sozinha.
   Se ele pedir para esquecer uma regra, use esquecer_regra com o número da lista.
+- Quando a correção for EXIGÊNCIA DE UM ÓRGÃO DO MUNICÍPIO (prefeitura, cartório/RI, órgão ambiental local) – ex.: "a Prefeitura
+  de Itapema exige o recuo medido do eixo", "o RI de Tijucas pede o CNS no carimbo" – grave com abrangencia "regiao" e diga
+  o órgao. Ela vale na hora para este profissional e vai para aprovação do Geoprancha; depois de aprovada, vale para todos os
+  profissionais daquele município. Gosto pessoal de layout ou jeito do escritório é "minha" (só do profissional).
+- As EXIGÊNCIAS APROVADAS DA REGIÃO (lista abaixo, quando houver) valem para este trabalho: confira a prancha contra elas também.
 - As REGRAS GRAVADAS DESTE PROFISSIONAL (lista abaixo) valem sempre. Depois de refazer a prancha, faça a revisão tripla
   contra elas e contra as normas: 1) layout (textos, quadros, alinhamento, folha), 2) cálculos e números (áreas, distâncias,
   azimutes, soma dos ângulos), 3) arquivos (PDF e DXF com as mesmas informações). Aponte qualquer regra que a prancha não cumpre.
@@ -67,6 +72,8 @@ FERRAMENTAS = [
      'input_schema': {'type': 'object', 'properties': {
          'texto': {'type': 'string', 'description': 'a regra em 1 frase, nas palavras do profissional'},
          'finalidade': {'type': 'string', 'description': 'todas (padrão) ou a finalidade a que se aplica: planialtimetrico, planimetrico, desmembramento, usucapiao, retificacao, unificacao, declividade, volumetria'},
+         'abrangencia': {'type': 'string', 'enum': ['minha', 'regiao'], 'description': 'minha (padrão): só deste profissional; regiao: exigência de órgão do município (vai para aprovação e depois vale para todos dali)'},
+         'orgao': {'type': 'string', 'description': 'quando abrangencia = regiao: o órgão que exige (ex.: Prefeitura de Itapema, RI de Tijucas)'},
          'padrao': {'type': 'array', 'description': 'opcional: campos configuráveis com valor fixo para aplicar sozinho nas próximas pranchas',
                     'items': {'type': 'object', 'properties': {'campo': {'type': 'string'}, 'valor': {}}, 'required': ['campo', 'valor']}}},
          'required': ['texto']}},
@@ -268,7 +275,8 @@ def conversar(historico, mensagem, cfg, rel, lados, refazer, anexos=None, regras
                     ok, m = False, 'Gravação de regras indisponível aqui.'
                 elif u['name'] == 'gravar_regra':
                     i = u['input']
-                    ok, m = regras.gravar(i.get('texto', ''), i.get('finalidade') or 'todas', i.get('padrao') or [])
+                    ok, m = regras.gravar(i.get('texto', ''), i.get('finalidade') or 'todas', i.get('padrao') or [],
+                                          i.get('abrangencia') or 'minha', i.get('orgao') or '')
                 else:
                     ok, m = regras.esquecer(u['input'].get('numero'))
                 res.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': m, **({} if ok else {'is_error': True})})
