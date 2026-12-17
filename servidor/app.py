@@ -117,7 +117,7 @@ ARQS = {'previa.jpg': 'image/jpeg', 'saida/prancha.pdf': 'application/pdf', 'sai
         'saida/prancha_conferencias.json': 'application/json', 'config.json': 'application/json',
         'saida/memorial.pdf': 'application/pdf', 'saida/dados_memorial.json': 'application/json',
         'saida/memorial_conferencia.json': 'application/json', 'tipo.txt': 'text/plain', 'chat.json': 'application/json',
-        'chat_creditos.json': 'application/json',
+        'chat_creditos.json': 'application/json', 'saida/resposta.json': 'application/json',
         'saida/locacao.pdf': 'application/pdf', 'saida/locacao.dxf': 'application/dxf',
         'saida/pontos_locacao.csv': 'text/csv', 'saida/pontos_locacao.txt': 'text/plain', 'saida/pontos_locacao.gsi': 'text/plain',
         'saida/pontos_locacao.dat': 'text/plain', 'saida/pontos_locacao.dxf': 'application/dxf',
@@ -448,11 +448,16 @@ def _gerar_sync(job, pasta, cfg):
         if os.path.exists(q):
             os.remove(q)
             ext.apagar(f'{job}/saida/{f}') if hasattr(ext, 'apagar') else None
-    threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
     bloqueada = bool(rel['erros'])
-    return rel, {'job': job, 'ok': not bloqueada, 'bloqueada': bloqueada, 'previa': f'/api/previa/{job}.jpg', 'lotes': lotes,
-                 'area_m2': round(pr.per['area'], 4), 'perimetro_m': round(pr.per['perimetro'], 4), 'escala': pr.esc,
-                 'erros': rel['erros'], 'avisos': rel['avisos'], 'pendencias': rel['pendencias'], 'conferencias': rel['conferencias']}
+    resp = {'job': job, 'ok': not bloqueada, 'bloqueada': bloqueada, 'previa': f'/api/previa/{job}.jpg', 'lotes': lotes,
+            'area_m2': round(pr.per['area'], 4), 'perimetro_m': round(pr.per['perimetro'], 4), 'escala': pr.esc,
+            'erros': rel['erros'], 'avisos': rel['avisos'], 'pendencias': rel['pendencias'], 'conferencias': rel['conferencias']}
+    try:                                                     # para reabrir o trabalho depois ("Meus trabalhos")
+        json.dump(resp, open(os.path.join(pasta, 'saida', 'resposta.json'), 'w'), ensure_ascii=False)
+    except Exception:                                        # noqa: BLE001
+        pass
+    threading.Thread(target=_guardar_job, args=(job,), daemon=True).start()
+    return rel, resp
 
 
 def _pacote_pranchas(saida, lotes):
@@ -629,6 +634,24 @@ def previa(job: str):
     if not os.path.exists(p):
         raise HTTPException(404, 'Prévia não disponível.')
     return FileResponse(p, media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
+
+
+@app.get('/api/trabalho/{job}')
+def trabalho(job: str):
+    """estado do trabalho para reabrir (Meus trabalhos / link do trabalho): tipo, pago, prévia e resumo"""
+    d = _job_dir(job)
+    tipo = _tipo_job(d)
+    out = {'job': job, 'tipo': tipo, 'pago': os.path.exists(os.path.join(d, 'PAGO')),
+           'previa': f'/api/previa/{job}.jpg' if os.path.exists(os.path.join(d, 'previa.jpg')) else None,
+           'memorial': os.path.exists(os.path.join(d, 'saida', 'memorial.pdf'))}
+    p = os.path.join(d, 'saida', 'resposta.json')
+    if os.path.exists(p):
+        out['resposta'] = json.load(open(p))
+    q = os.path.join(d, 'saida', 'prancha_conferencias.json')
+    if os.path.exists(q):
+        rel = json.load(open(q))
+        out['rel'] = {k: rel.get(k) for k in ('erros', 'avisos', 'pendencias', 'conferencias', 'nome_arquivo')}
+    return out
 
 
 @app.get('/api/conferencias/{job}')

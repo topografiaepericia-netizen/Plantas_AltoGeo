@@ -74,8 +74,15 @@ footer{font-size:12px;color:#777;text-align:center;padding:18px}
 .etapaFut{opacity:.45}h2.etapaFut::after{content:'  🔒 depois de ler o arquivo';font-size:12px;font-weight:600;color:#777}div.etapaFut{font-size:13px;color:#555}
 #btnSup{position:fixed;right:14px;bottom:14px;z-index:70;background:var(--marca);color:#fff;border:0;border-radius:24px;padding:10px 16px;font:inherit;font-weight:800;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
 #supTela{display:none;position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.45);align-items:center;justify-content:center;padding:14px}
-#supTela .supCx{position:relative;background:#fff;border-radius:14px;padding:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto}
-#supFechar{position:absolute;right:10px;top:8px;border:0;background:none;font-size:20px;cursor:pointer}
+.supCx{position:relative;background:#fff;border-radius:14px;padding:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto}
+#supFechar,#mtFechar{position:absolute;right:10px;top:8px;border:0;background:none;font-size:20px;cursor:pointer}
+@media(max-width:640px){header{gap:8px;padding:8px 10px}header #status{display:none}header .sl{display:none}header .wm{font-size:19px}.logo img{height:26px;width:26px}header .trocaPerfil{font-size:11px;margin-right:0!important}#btnMT{padding:4px 7px!important;margin-right:4px!important;font-size:11px!important}}
+#mtTela{display:none;position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.45);align-items:center;justify-content:center;padding:14px}
+.mtItem{display:flex;gap:10px;align-items:center;border:1px solid var(--lin);border-radius:10px;padding:10px;margin-bottom:8px;flex-wrap:wrap}
+.mtItem .mtTx{flex:1;min-width:180px;font-size:13px}.mtItem .mtTx b{font-size:14px}
+.mtItem button{border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;border:2px solid var(--marca2);background:#fff;color:var(--marca)}
+.mtItem button.pri{background:var(--marca);color:#fff;border-color:var(--marca)}
+.mtSt{display:inline-block;font-size:11px;font-weight:800;border-radius:10px;padding:2px 8px;margin-left:6px}.mtSt.ok{background:#e3f6ea;color:#1e7e34}.mtSt.pv{background:#fff4e0;color:#a15c00}
 #espera{display:none;margin-top:12px;padding:16px;border-radius:12px;background:#0B4D3B;color:#fff;text-align:center}
 #espera .gira{width:46px;height:46px;margin:0 auto 10px;border:5px solid rgba(255,255,255,.25);border-top-color:#3DDC97;border-radius:50%;animation:gira .9s linear infinite}
 #espera b{display:block;font-size:17px}#espera .et{font-size:14px;opacity:.9;margin-top:4px;min-height:20px}
@@ -162,6 +169,7 @@ body.corretor .a_naoCor{display:none}
   <div class="sl">PLANTAS · MEMORIAIS · LOCAÇÃO</div>
   <div class="esp"></div>
   <button type="button" id="btnAppTopo" style="display:none;margin-right:10px;background:var(--marca);color:#fff;border:0;border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap">📲 Baixe o app</button>
+  <button type="button" id="btnMT" style="margin-right:10px;background:#fff;color:var(--marca);border:2px solid var(--marca2);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap">📁 Meus trabalhos</button>
   <button type="button" class="trocaPerfil" data-troca style="margin-right:10px">trocar perfil</button>
   <div id="status">verificando servidor…</div>
 </header>
@@ -177,7 +185,7 @@ body.corretor .a_naoCor{display:none}
   </div>
 </div>
 <h1>Novo trabalho</h1>
-<p class="sub">Fase de testes. Disponíveis: plantas em folha A3, A2, A1 ou A0 (o planialtimétrico com folha 2 de perfil e vistas 3D), locação de obra (encaixe de projeto) e imóvel rural pelas regras do INCRA (planta, memorial e planilha do SIGEF). As outras finalidades e formatos entram nas próximas etapas.</p>
+<p class="sub">Escolha a finalidade, envie o levantamento e confira a prévia grátis. Plantas em folha A3 a A0 com memorial descritivo, locação de obra, imóvel rural (INCRA/SIGEF), KML da matrícula e laudos de avaliação. Você só paga para baixar.</p>
 
 <details id="cadBox" class="card" style="margin-bottom:12px">
   <summary style="cursor:pointer;font-weight:700;font-size:14px">Cadastro do profissional <span id="cadResumo" style="font-weight:400;font-size:12px;color:#777">(sai no carimbo, no memorial e na locação – fica salvo neste navegador)</span></summary>
@@ -874,6 +882,15 @@ body.corretor .a_naoCor{display:none}
 <footer>Geoprancha – plantas topográficas, memoriais descritivos, locação de obra, KML e laudos de avaliação<br>
   Suporte: <a href="mailto:suporte@geoprancha.com.br">suporte@geoprancha.com.br</a> · <a href="#" id="abrirSup">Fale com o suporte</a></footer>
 <button type="button" id="btnSup" aria-label="Fale com o suporte">💬 Suporte</button>
+<div id="mtTela" role="dialog" aria-modal="true" aria-labelledby="mtTit">
+  <div class="supCx" style="max-width:640px">
+    <button type="button" id="mtFechar" aria-label="Fechar">✕</button>
+    <h2 id="mtTit" style="margin:0 0 4px">📁 Meus trabalhos</h2>
+    <p style="font-size:12px;color:#666;margin:0 0 10px">Trabalhos feitos neste aparelho. Abra para ajustar ou baixar de novo – o que já foi pago continua liberado. Para abrir em outro aparelho, use "Copiar link".</p>
+    <div id="mtLista"></div>
+    <div id="mtInfo" style="font-size:13px;margin-top:8px"></div>
+  </div>
+</div>
 <div id="supTela" role="dialog" aria-modal="true" aria-labelledby="supTit">
   <div class="supCx">
     <button type="button" id="supFechar" aria-label="Fechar">✕</button>
@@ -1037,7 +1054,7 @@ let MATJOB = null, matTimer = null;
 const matMoeda = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 function matLimpar() { MATJOB = null; if (matTimer) clearInterval(matTimer); matTimer = null; $('matPrev').style.display = 'none';
   $('mp_pix').style.display = 'none'; $('mp_btn').disabled = false; $('matKmz').disabled = $('matKml').disabled = true; $('matPag').style.display = ''; }
-function matLiberar() { if (matTimer) clearInterval(matTimer); matTimer = null; $('mp_pix').style.display = 'none'; $('matPag').style.display = 'none';
+function matLiberar() { if (MATJOB) mtPago(MATJOB); if (matTimer) clearInterval(matTimer); matTimer = null; $('mp_pix').style.display = 'none'; $('matPag').style.display = 'none';
   $('matKmz').disabled = $('matKml').disabled = false;
   $('matInfo').style.color = '#1e7e34'; $('matInfo').textContent = 'Pagamento confirmado. Baixe o KMZ: ele abre direto no Google Earth (computador ou celular).'; }
 $('matCroqui').onclick = async () => {
@@ -1046,7 +1063,7 @@ $('matCroqui').onclick = async () => {
   $('matCroqui').disabled = true; $('matInfo').textContent = '';
   esperaIni('Gerando o croqui do perímetro…', ['Convertendo as coordenadas…', 'Buscando a imagem de satélite…', 'Desenhando o perímetro…'], 15);
   try { const r = await fetch(API + '/api/matricula/kml', { method: 'POST', body: fd }); if (!r.ok) throw new Error(await erroDe(r));
-    const j = await r.json(); MATJOB = j.job; $('matImg').src = API + j.previa + '?t=' + Date.now();
+    const j = await r.json(); MATJOB = j.job; mtSalvar({ job: j.job, tipo: 'KML / KMZ', titulo: $('matTit').value || '' }); $('matImg').src = API + j.previa + '?t=' + Date.now();
     document.querySelectorAll('.kmlPreco').forEach(x => x.textContent = matMoeda(j.preco));
     $('matAvFundo').textContent = j.imagem_fundo ? '' : 'Imagem de satélite indisponível agora: o croqui saiu sem fundo. O KMZ abre normalmente no Google Earth.';
     $('matInfo').textContent = ''; $('matPrev').style.display = 'block'; $('matPrev').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1098,6 +1115,67 @@ document.querySelectorAll('[data-troca]').forEach(b => b.onclick = () => aplicar
   let ult = null; try { ult = localStorage.getItem('geoprancha_perfil'); } catch (e) {}
   document.querySelectorAll('#perfilTela [data-perfil]').forEach(b => b.classList.toggle('ultimo', b.dataset.perfil === ult));
   aplicarPerfil(q === 'corretor' || q === 'profissional' ? q : null); })();
+
+// ------------------------------------------------------------------ Meus trabalhos (lista no aparelho + link do trabalho)
+const MT_CHAVE = 'geoprancha_trabalhos';
+function mtLer() { try { return JSON.parse(localStorage.getItem(MT_CHAVE) || '[]'); } catch (e) { return []; } }
+function mtGravar(l) { try { localStorage.setItem(MT_CHAVE, JSON.stringify(l.slice(0, 100))); } catch (e) { } }
+function mtSalvar(it) {   // it: {job, tipo, titulo, area}
+  if (!it || !it.job) return; const l = mtLer(); const i = l.findIndex(x => x.job === it.job); const agora = new Date().toISOString();
+  if (i >= 0) l[i] = Object.assign(l[i], it, { atualizado: agora }); else l.unshift(Object.assign({ data: agora, pago: false }, it));
+  mtGravar(l);
+}
+function mtPago(id) { const l = mtLer(); const x = l.find(y => y.job === id); if (x && !x.pago) { x.pago = true; mtGravar(l); } }
+const mtFin = () => { const s = document.querySelector('#finalidades .opc.sel b'); return s ? s.textContent : 'Planta'; };
+const mtData = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+const mtLink = id => location.origin + '/app?trabalho=' + id;
+function mtDesenhar() {
+  const l = mtLer();
+  $('mtLista').innerHTML = l.length ? l.map(x => `<div class="mtItem">
+      <div class="mtTx"><b>${escH(x.tipo || 'Trabalho')}</b><span class="mtSt ${x.pago ? 'ok' : 'pv'}">${x.pago ? '✔ pago' : 'prévia'}</span><br>
+        ${escH(x.titulo || '')}${x.area ? ' · ' + Number(x.area).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' m²' : ''}<br>
+        <span style="color:#777">Criado em ${mtData(x.data)}${x.atualizado ? ' · alterado em ' + mtData(x.atualizado) : ''}</span></div>
+      <button type="button" class="pri" data-mt-abrir="${x.job}">Abrir</button>
+      <button type="button" data-mt-link="${x.job}">Copiar link</button>
+      <button type="button" data-mt-tira="${x.job}" title="Tirar da lista (o trabalho não é apagado)">✕</button></div>`).join('')
+    : '<p style="font-size:14px;color:#555">Nenhum trabalho neste aparelho ainda. Os trabalhos aparecem aqui assim que você gera a prévia.</p>';
+  $('mtLista').querySelectorAll('[data-mt-abrir]').forEach(b => b.onclick = () => mtAbrir(b.dataset.mtAbrir));
+  $('mtLista').querySelectorAll('[data-mt-link]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(mtLink(b.dataset.mtLink)); b.textContent = 'Link copiado ✔'; } catch (e) { prompt('Copie o link do trabalho:', mtLink(b.dataset.mtLink)); } });
+  $('mtLista').querySelectorAll('[data-mt-tira]').forEach(b => b.onclick = () => { mtGravar(mtLer().filter(x => x.job !== b.dataset.mtTira)); mtDesenhar(); });
+}
+$('btnMT').onclick = () => { $('mtInfo').textContent = ''; mtDesenhar(); $('mtTela').style.display = 'flex'; };
+$('mtFechar').onclick = () => { $('mtTela').style.display = 'none'; };
+$('mtTela').onclick = e => { if (e.target === $('mtTela')) $('mtTela').style.display = 'none'; };
+async function mtAbrir(id) {
+  $('mtInfo').style.color = '#555'; $('mtInfo').textContent = 'Abrindo o trabalho…';
+  let t;
+  try { const r = await fetch(`${API}/api/trabalho/${id}`); if (!r.ok) throw new Error(await erroDe(r)); t = await r.json(); }
+  catch (e) { $('mtInfo').style.color = '#b00020'; $('mtInfo').textContent = 'Não foi possível abrir: ' + e.message; return; }
+  $('mtTela').style.display = 'none';
+  const l = mtLer(); const x = l.find(y => y.job === id);
+  if (!x) mtSalvar({ job: id, tipo: { kml: 'KML / KMZ', avaliacao: 'Avaliação', locacao: 'Locação de obra', sigef: 'Imóvel rural (INCRA)' }[t.tipo] || 'Planta', titulo: 'aberto pelo link' });
+  if (t.pago) mtPago(id);
+  if (t.tipo === 'kml') {                              // KML: cartão da matrícula com o croqui e o pagamento/download
+    if (document.body.classList.contains('corretor')) corrEscolher('kml');
+    else document.querySelector('#finalidades .opc:nth-child(1)') && [...$('finalidades').children].find(c => c.textContent.startsWith('KML'))?.click();
+    MATJOB = id; $('matImg').src = API + t.previa + '?t=' + Date.now(); $('matPrev').style.display = 'block'; $('matAvFundo').textContent = '';
+    $('matPag').style.display = ''; $('matKmz').disabled = $('matKml').disabled = true; $('mp_pix').style.display = 'none'; $('mp_btn').disabled = false;
+    if (t.pago) matLiberar(); $('matPrev').scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
+  }
+  modo = { locacao: 'locacao', avaliacao: 'aval', sigef: 'sigef', rural: 'sigef' }[t.tipo] || 'planta';
+  if (t.resposta) mostrar(t.resposta);
+  else {
+    job = id; $('resultado').style.display = 'block'; $('downLinha').style.display = '';
+    if (t.previa) { $('imgPrevia').style.display = ''; $('imgPrevia').src = API + t.previa + '?t=' + Date.now(); }
+    $('resumo').innerHTML = '<b>Trabalho reaberto</b>';
+    const rl = t.rel || {}; lista('lErros', rl.erros || []); lista('lAvisos', rl.avisos || []); lista('lPend', rl.pendencias || []); lista('lConf', rl.conferencias || []);
+    pararPolling(); liberar(false); $('pixBox').style.display = 'none'; $('memBox').style.display = 'none'; $('chatBox').style.display = 'none';
+    $('pagBox').style.display = t.pago ? 'none' : 'block'; $('btnPagar').disabled = false;
+  }
+  if (t.pago) liberar(true); else $('resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+{ const tq = new URLSearchParams(location.search).get('trabalho');           // link do trabalho
+  if (tq && /^[0-9a-f]{32}$/.test(tq)) setTimeout(() => { if ($('perfilTela').style.display !== 'none') aplicarPerfil(document.body.classList.contains('corretor') ? 'corretor' : 'profissional'); mtAbrir(tq); }, 400); }
 
 // suporte: formulário (push no celular do dono + cópia guardada) e e-mail suporte@geoprancha.com.br
 function supAbrir(e) { if (e) e.preventDefault(); $('supTela').style.display = 'flex'; $('sup_info').textContent = ''; setTimeout(() => $('sup_nome').focus(), 50); }
@@ -1275,6 +1353,7 @@ $('btnGerar').onclick = async () => {
 let job = null;
 function lista(id, arr) { const ul = $(id); ul.innerHTML = ''; (arr && arr.length ? arr : ['—']).forEach(s => { const li = document.createElement('li'); li.textContent = s; ul.appendChild(li); }); }
 function mostrar(j) {
+  mtSalvar({ job: j.job, tipo: mtFin(), titulo: ($('c_end') && $('c_end').value) || ($('c_prop') && $('c_prop').value) || '', area: j.area_m2 });
   job = j.job; $('resultado').style.display = 'block'; $('imgPrevia').style.display = ''; $('downLinha').style.display = '';
   $('imgPrevia').src = API + j.previa + '?t=' + Date.now();
   $('resumo').innerHTML = `<b>${j.bloqueada ? '<span style="color:#c40000">Prancha bloqueada</span>' : '<span class="ok">Prancha aprovada nas conferências</span>'}</b><br>Área ${j.area_m2.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m² · Perímetro ${j.perimetro_m.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m · Escala 1:${j.escala}`;
@@ -1308,6 +1387,7 @@ function liberar(ok) { ['btnPdf', 'btnDxf', 'btnMemPdf', 'btnMemDoc'].forEach(i 
   const av = typeof modo !== 'undefined' && modo === 'aval';
   $('avalBtns2').style.display = av ? 'block' : 'none';
   if (av) { ['btnPdf2', 'btnDxf2', 'btnKml2', 'btnKmz2', 'btnMemPdf2', 'btnMemDoc2', 'btnZip2'].forEach(i => $(i).style.display = 'none'); }
+  if (ok && job) mtPago(job);
   if (ok) { $('pixStatus').innerHTML = '<span class="ok">Pagamento confirmado. Downloads liberados.</span>'; $('btnPagar').disabled = true; $('pixBox').style.display = 'none';
     $('resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
     try { document.title = '✔ Pagamento confirmado – Geoprancha'; } catch (e) { } } }
@@ -1419,6 +1499,7 @@ $('l_btnGerar').onclick = async () => {
   $('l_btnGerar').disabled = false; $('l_info2').textContent = '';
 };
 function mostrarLoc(j) {
+  mtSalvar({ job: j.job, tipo: 'Locação de obra', titulo: ($('l_end') && $('l_end').value) || '' });
   job = j.job; $('resultado').style.display = 'block'; $('imgPrevia').style.display = ''; $('downLinha').style.display = '';
   if (j.previa) $('imgPrevia').src = API + j.previa + '?t=' + Date.now();
   $('resumo').innerHTML = `<b>${j.bloqueada ? '<span style="color:#c40000">Locação bloqueada</span>' : '<span class="ok">Encaixe conferido</span>'}</b>` +
@@ -1865,6 +1946,7 @@ $('a_gerar').onclick = async () => {
   } catch (e) { $('a_err').textContent = e.message; }
   $('a_gerar').disabled = false; $('a_gerar').textContent = 'Gerar documento'; };
 function mostrarAval(j) {
+  mtSalvar({ job: j.job, tipo: 'Avaliação de imóvel', titulo: ($('a_end') && $('a_end').value) || '' });
   job = j.job; $('resultado').style.display = 'block'; $('imgPrevia').style.display = ''; $('downLinha').style.display = 'none';
   $('imgPrevia').src = API + j.previa + '?t=' + Date.now();
   $('resumo').innerHTML = (j.bloqueada ? '<b style="color:#c40000">Documento bloqueado</b><br>' : '') + resumoAval(j);
