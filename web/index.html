@@ -191,8 +191,8 @@ body.corretor .a_naoCor{display:none}
   <summary style="cursor:pointer;font-weight:700;font-size:14px">Cadastro do profissional <span id="cadResumo" style="font-weight:400;font-size:12px;color:#777">(sai no carimbo, no memorial e na locação – fica salvo neste navegador)</span></summary>
   <div class="linha" style="margin-top:8px">
     <label class="campo">Nome do responsável técnico *<input id="cad_nome"></label>
-    <label class="campo">Título *<input id="cad_tit" placeholder="Eng. Agrimensor / Técnico em Agrimensura"></label>
-    <label class="campo">Registro *<input id="cad_reg" placeholder="CREA/SC 000000 ou CFT/CRT 00000000000"></label>
+    <label class="campo">Título *<input id="cad_tit" list="titulosRT" placeholder="Escolha ou escreva: Eng. Agrimensor, Técnico Agrícola, Eng. Agrônomo…"></label>
+    <label class="campo">Registro *<input id="cad_reg" placeholder="CREA/SC 000000, CFT/CRT 00000000000 ou CFTA 000000"></label>
   </div>
   <div class="linha">
     <label class="campo">Empresa (opcional)<input id="cad_emp"></label>
@@ -368,8 +368,8 @@ body.corretor .a_naoCor{display:none}
   <b style="font-size:13px">Responsável técnico (sai no carimbo e na assinatura)</b>
   <div class="linha">
     <label class="campo">Nome do responsável técnico *<input id="r_nome"></label>
-    <label class="campo">Título *<input id="r_tit" placeholder="Eng. Agrimensor / Técnico em Agrimensura"></label>
-    <label class="campo">Registro *<input id="r_reg" placeholder="CREA/SC 000000 ou CFT/CRT 00000000000"></label>
+    <label class="campo">Título *<input id="r_tit" list="titulosRT" placeholder="Escolha ou escreva: Eng. Agrimensor, Técnico Agrícola, Eng. Agrônomo…"></label>
+    <label class="campo">Registro *<input id="r_reg" placeholder="CREA/SC 000000, CFT/CRT 00000000000 ou CFTA 000000"></label>
   </div>
   <div class="linha">
     <label class="campo">Empresa (opcional)<input id="r_emp"></label>
@@ -478,8 +478,8 @@ body.corretor .a_naoCor{display:none}
   </div>
   <div class="linha">
     <label class="campo">Responsável técnico *<input id="l_rtn"></label>
-    <label class="campo">Título *<input id="l_rtt" placeholder="Eng. Agrimensor / Técnico em Agrimensura"></label>
-    <label class="campo">Registro *<input id="l_rtr" placeholder="CREA/SC 000000 ou CFT/CRT 00000000000"></label>
+    <label class="campo">Título *<input id="l_rtt" list="titulosRT" placeholder="Escolha ou escreva: Eng. Agrimensor, Técnico Agrícola, Eng. Agrônomo…"></label>
+    <label class="campo">Registro *<input id="l_rtr" placeholder="CREA/SC 000000, CFT/CRT 00000000000 ou CFTA 000000"></label>
     <label class="campo">Empresa<input id="l_rte"></label>
   </div>
   <button id="l_btnGerar" style="margin-top:8px">Encaixar projeto e gerar locação</button> <span id="l_info2" style="font-size:12px;color:#555"></span>
@@ -571,8 +571,8 @@ body.corretor .a_naoCor{display:none}
   </div>
   <div class="linha">
     <label class="campo">Responsável técnico *<input id="s_rtn"></label>
-    <label class="campo">Título *<input id="s_rtt" placeholder="Eng. Agrimensor / Técnico em Agrimensura"></label>
-    <label class="campo">Registro *<input id="s_rtr" placeholder="CREA/SC 000000 ou CFT/CRT 00000000000"></label>
+    <label class="campo">Título *<input id="s_rtt" list="titulosRT" placeholder="Escolha ou escreva: Eng. Agrimensor, Técnico Agrícola, Eng. Agrônomo…"></label>
+    <label class="campo">Registro *<input id="s_rtr" placeholder="CREA/SC 000000, CFT/CRT 00000000000 ou CFTA 000000"></label>
   </div>
   <label style="font-size:13px"><input type="checkbox" id="s_assin" checked> Campos de assinatura dos confrontantes na planta e no memorial</label><br>
   <button class="prim" id="s_btnGerar" style="margin-top:8px">Gerar planta e memorial</button> <span id="s_info" style="font-size:12px;color:#555"></span>
@@ -754,7 +754,7 @@ body.corretor .a_naoCor{display:none}
 
 <div class="passo card" data-t="Avaliador e anexos">
   <h3>Quem assina e o que vai anexado</h3>
-  <div class="linha"><label class="campo">Nome *<input id="a_rtn"></label><label class="campo">Título *<input id="a_rtt" placeholder="Eng. Civil / Arquiteto / Eng. Agrônomo / Corretor de Imóveis"></label><label class="campo">Registro *<input id="a_rtr" placeholder="CREA, CAU ou CRECI"></label></div>
+  <div class="linha"><label class="campo">Nome *<input id="a_rtn"></label><label class="campo">Título *<input id="a_rtt" list="titulosRT" placeholder="Eng. Civil / Arquiteto / Eng. Agrônomo / Corretor de Imóveis"></label><label class="campo">Registro *<input id="a_rtr" placeholder="CREA, CAU ou CRECI"></label></div>
   <div class="linha"><label class="campo a_naoCor">ART/RRT nº<input id="a_art"></label><label class="campo a_cor">CNAI (opcional)<input id="a_cnai"></label>
     <label class="campo">Local<input id="a_local" placeholder="Cidade/UF"></label><label class="campo">Data do documento<input id="a_ddoc" placeholder="8 de dezembro de 2026"></label></div>
   <label class="campo a_cor">Breve currículo do avaliador<textarea id="a_cv" rows="2"></textarea></label>
@@ -2205,5 +2205,11 @@ PAG_GRUPOS.forEach(g => g.forEach((id, i) => { const el = $(id); if (!el) return
 aplicarCadastro(); resumoRT();
 if (!CAD.nome) $('cadBox').open = true;
 </script>
+<datalist id="titulosRT">
+  <option value="Eng. Agrimensor"><option value="Eng. Agrimensor e Cartógrafo"><option value="Eng. Cartógrafo">
+  <option value="Técnico em Agrimensura"><option value="Técnico em Geodésia e Cartografia">
+  <option value="Eng. Agrônomo"><option value="Técnico Agrícola"><option value="Técnico em Agropecuária">
+  <option value="Eng. Civil"><option value="Eng. Florestal"><option value="Arquiteto e Urbanista"><option value="Corretor de Imóveis">
+</datalist>
 </body>
 </html>
