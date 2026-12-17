@@ -942,7 +942,7 @@ class Prancha:
         LB = self.LB
         y = _quadro(F, *LB, 'PLANTA DE SITUAÇÃO E LOCALIZAÇÃO')
         x0, y0, x1, y1 = LB[0] + 2.5, LB[1] + 6, LB[2] - 2.5, y - 2.5
-        img = c.get('situacao_img')
+        img = self._garantir_situacao((x1 - x0) / max(y1 - y0, 1e-6))
         if img and os.path.exists(os.path.join(self.base, img)):
             from PIL import Image
             path = os.path.join(self.base, img)
@@ -959,10 +959,28 @@ class Prancha:
                 im2.convert('RGB').save(out, quality=93)
             F.image(out, x0, y0, x1 - x0, y1 - y0)
             F.rect(x0, y0, x1, y1, 'SITUACAO')
-            F.text((LB[0] + LB[2]) / 2, LB[1] + 3, c.get('situacao_legenda', 'Imagem de satélite Google Earth – sem escala'), 1.35, al='MC')
+            F.text((LB[0] + LB[2]) / 2, LB[1] + 3, c.get('situacao_legenda', 'Imagem de satélite – sem escala'), 1.35, al='MC')
         else:
-            F.text((x0 + x1) / 2, (y0 + y1) / 2, AP + ' – imagem do Google Earth', 1.6, 'PRANCHA_PENDENCIAS', al='MC', rgb=RED)
-            self.rel['pendencias'].append('Imagem da Planta de Situação e Localização (gerar o KMZ do perímetro e salvar a imagem do Google Earth).')
+            F.text((x0 + x1) / 2, (y0 + y1) / 2, AP + ' – imagem de satélite', 1.6, 'PRANCHA_PENDENCIAS', al='MC', rgb=RED)
+            self.rel['pendencias'].append('Imagem da Planta de Situação e Localização: o satélite não carregou agora – gere de novo ou envie a imagem.')
+
+    def _garantir_situacao(self, proporcao=1.6):
+        """usa a imagem enviada pelo profissional; sem ela, baixa o satélite do perímetro automaticamente (uma vez por trabalho)"""
+        c = self.cfg
+        img = c.get('situacao_img')
+        if img and os.path.exists(os.path.join(self.base, img)):
+            return img
+        if c.get('_situacao_auto_tentou'):
+            return None
+        c['_situacao_auto_tentou'] = True
+        from motor import croqui as croq
+        rural = getattr(self, 'RURAL', False) or 'rural' in type(self).__name__.lower()
+        cam = croq.situacao_perimetro(self.per.get('lados', []), os.path.join(self.base, 'situacao_auto.jpg'), proporcao, rural)
+        if not cam:
+            return None
+        c['situacao_img'] = 'situacao_auto.jpg'
+        c.setdefault('situacao_legenda', 'Imagem de satélite: Esri, Maxar, Earthstar Geographics – sem escala')
+        return c['situacao_img']
 
     def _confrontacoes(self):
         F = self.F

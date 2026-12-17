@@ -633,7 +633,7 @@ class PranchaRural(Prancha):
         F.text((SB[0] + SB[2]) / 2, SB[1] + 3.5, 'Croqui sem escala – norte para cima', 1.3, al='MC', ocupa=False)
 
     def _altura_situacao(self):
-        img = self.cfg.get('situacao_img')
+        img = self._garantir_situacao(1.6)
         if not img or not os.path.exists(os.path.join(self.base, img)):
             return None
         from PIL import Image
@@ -645,7 +645,7 @@ class PranchaRural(Prancha):
         F, c = self.F, self.cfg
         y = _quadro(F, *LB, 'PLANTA DE SITUAÇÃO E LOCALIZAÇÃO')
         x0, y0, x1, y1 = LB[0] + 2.5, LB[1] + 6, LB[2] - 2.5, y - 2.5
-        img = c.get('situacao_img')
+        img = self._garantir_situacao((x1 - x0) / max(y1 - y0, 1e-6))
         if img and os.path.exists(os.path.join(self.base, img)):
             from PIL import Image
             path = os.path.join(self.base, img)
@@ -662,7 +662,7 @@ class PranchaRural(Prancha):
             F.text((LB[0] + LB[2]) / 2, LB[1] + 3, c.get('situacao_legenda', 'Imagem de satélite – sem escala'), 1.35, al='MC')
         else:
             F.text((x0 + x1) / 2, (y0 + y1) / 2, AP + ' – imagem de satélite', 1.6, 'PRANCHA_PENDENCIAS', al='MC', rgb=RED)
-            self.rel['pendencias'].append('Imagem da Planta de Situação e Localização (enviar a imagem de satélite com o imóvel).')
+            self.rel['pendencias'].append('Imagem da Planta de Situação e Localização: o satélite não carregou agora – gere de novo ou envie a imagem.')
 
     def _confrontacoes_rural(self, CB):
         F = self.F

@@ -68,17 +68,23 @@ def croqui(lat, lon, saida, largura_m, pontos=(), fundo='ruas', w=1600, h=1000, 
     url, cred = FONTES.get(fundo, FONTES['ruas'])
     try:
         tx0, ty0, tx1, ty1 = int(ox // TS), int(oy // TS), int((ox + W2) // TS), int((oy + H2) // TS)
-        if (tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 80:
+        if (tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 140:
             raise RuntimeError('muitos ladrilhos')
-        for tx in range(tx0, tx1 + 1):
-            for ty in range(ty0, ty1 + 1):
-                t = _baixar(url.format(z=z, x=tx, y=ty))
-                img.alpha_composite(t, (int(tx * TS - ox), int(ty * TS - oy)))
-                if fundo == 'satelite':
-                    try:
-                        img.alpha_composite(_baixar(ROTULOS.format(z=z, x=tx, y=ty)), (int(tx * TS - ox), int(ty * TS - oy)))
-                    except Exception:                    # noqa: BLE001
-                        pass
+        from concurrent.futures import ThreadPoolExecutor
+        pos = [(tx, ty) for tx in range(tx0, tx1 + 1) for ty in range(ty0, ty1 + 1)]
+
+        def _rot(p):                                     # nomes das ruas por cima do satélite (opcional)
+            try:
+                return _baixar(ROTULOS.format(z=z, x=p[0], y=p[1]))
+            except Exception:                            # noqa: BLE001
+                return None
+        with ThreadPoolExecutor(8) as ex:               # ladrilhos em paralelo
+            base = list(ex.map(lambda p: _baixar(url.format(z=z, x=p[0], y=p[1])), pos))
+            rots = list(ex.map(_rot, pos)) if fundo == 'satelite' else [None] * len(pos)
+        for (tx, ty), t, r in zip(pos, base, rots):
+            img.alpha_composite(t, (int(tx * TS - ox), int(ty * TS - oy)))
+            if r is not None:
+                img.alpha_composite(r, (int(tx * TS - ox), int(ty * TS - oy)))
         img = img.resize((w, h), Image.LANCZOS)
         usou = True
     except Exception:                                    # noqa: BLE001
@@ -303,3 +309,26 @@ def croquis_laudo(cfg, pasta):
         if falta:
             cfg.setdefault('_avisos', []).append('Croqui dos dados de mercado: sem espaço livre para o rótulo do imóvel avaliando.')
     return out
+
+
+def situacao_perimetro(lados, saida, proporcao=1.6, rural=False, px=1400):
+    """Planta de Situação e Localização automática: satélite (Esri World Imagery) + nomes das ruas,
+    perímetro em vermelho, norte e escala gráfica. lados: lista com 'lat'/'lon' de cada vértice.
+    Devolve o caminho da imagem ou None se o satélite não carregou (aí fica a pendência na prancha)."""
+    ring = [(l['lat'], l['lon']) for l in lados if l.get('lat') is not None and l.get('lon') is not None]
+    if len(ring) < 3:
+        return None
+    clat = sum(a for a, _ in ring) / len(ring)
+    clon = sum(b for _, b in ring) / len(ring)
+    k = 111320.0
+    ext = max((max(a for a, _ in ring) - min(a for a, _ in ring)) * k,
+              (max(b for _, b in ring) - min(b for _, b in ring)) * k * math.cos(math.radians(clat)))
+    largura = max(ext * (3.0 if rural else 4.0), 800.0 if rural else 200.0)   # perímetro afastado, com as ruas do entorno
+    w = int(px)
+    h = max(400, int(px / max(proporcao, 0.3)))
+    try:
+        cam, usou, _ = croqui(clat, clon, saida, largura, (), 'satelite', w, h, '', [('', ring)])
+    except Exception:                                   # noqa: BLE001 - sem imagem, a prancha mostra a pendência
+        return None
+    return cam if usou else None
+
