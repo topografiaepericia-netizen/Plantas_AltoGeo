@@ -44,6 +44,8 @@ Regras invioláveis:
   de Itapema exige o recuo medido do eixo", "o RI de Tijucas pede o CNS no carimbo" – grave com abrangencia "regiao" e diga
   o órgao. Ela vale na hora para este profissional e vai para aprovação do Geoprancha; depois de aprovada, vale para todos os
   profissionais daquele município. Gosto pessoal de layout ou jeito do escritório é "minha" (só do profissional).
+- O PADRÃO GEOPRANCHA (lista abaixo) é o treinamento do dono do sistema e vale para todos os profissionais; se uma regra do
+  próprio profissional disser o contrário, vale a do profissional.
 - As EXIGÊNCIAS APROVADAS DA REGIÃO (lista abaixo, quando houver) valem para este trabalho: confira a prancha contra elas também.
 - As REGRAS GRAVADAS DESTE PROFISSIONAL (lista abaixo) valem sempre. Depois de refazer a prancha, faça a revisão tripla
   contra elas e contra as normas: 1) layout (textos, quadros, alinhamento, folha), 2) cálculos e números (áreas, distâncias,
@@ -72,7 +74,7 @@ FERRAMENTAS = [
      'input_schema': {'type': 'object', 'properties': {
          'texto': {'type': 'string', 'description': 'a regra em 1 frase, nas palavras do profissional'},
          'finalidade': {'type': 'string', 'description': 'todas (padrão) ou a finalidade a que se aplica: planialtimetrico, planimetrico, desmembramento, usucapiao, retificacao, unificacao, declividade, volumetria'},
-         'abrangencia': {'type': 'string', 'enum': ['minha', 'regiao'], 'description': 'minha (padrão): só deste profissional; regiao: exigência de órgão do município (vai para aprovação e depois vale para todos dali)'},
+         'abrangencia': {'type': 'string', 'enum': ['minha', 'regiao', 'todos'], 'description': 'minha (padrão): só deste profissional; regiao: exigência de órgão do município (vai para aprovação e depois vale para todos dali); todos: só quando o texto do sistema disser que quem fala é o dono do Geoprancha'},
          'orgao': {'type': 'string', 'description': 'quando abrangencia = regiao: o órgão que exige (ex.: Prefeitura de Itapema, RI de Tijucas)'},
          'padrao': {'type': 'array', 'description': 'opcional: campos configuráveis com valor fixo para aplicar sozinho nas próximas pranchas',
                     'items': {'type': 'object', 'properties': {'campo': {'type': 'string'}, 'valor': {}}, 'required': ['campo', 'valor']}}},

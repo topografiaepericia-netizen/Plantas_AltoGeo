@@ -883,13 +883,18 @@ body.corretor .a_naoCor{display:none}
   Suporte: <a href="mailto:suporte@geoprancha.com.br">suporte@geoprancha.com.br</a> · <a href="#" id="abrirSup">Fale com o suporte</a></footer>
 <button type="button" id="btnSup" aria-label="Fale com o suporte">💬 Suporte</button>
 <div id="admTela" role="dialog" aria-modal="true" aria-labelledby="admTit" style="display:none;position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.45);align-items:center;justify-content:center;padding:14px">
-  <div class="supCx" style="max-width:720px">
+  <div class="supCx" style="max-width:720px;max-height:92vh;overflow:auto">
     <button type="button" id="admFechar" aria-label="Fechar" style="position:absolute;right:10px;top:8px;border:0;background:none;font-size:20px;cursor:pointer">✕</button>
     <h2 id="admTit" style="margin:0 0 4px">Exigências da região – aprovação</h2>
     <p style="font-size:12px;color:#666;margin:0 0 10px">Ajustes que os profissionais marcaram como exigência de prefeitura, cartório ou órgão do município. Aprovada, passa a valer para todos os profissionais daquele município. Você pode corrigir o texto antes de aprovar.</p>
     <div class="linha" id="admLogin"><label class="campo">Chave de administrador<input type="password" id="admChave" autocomplete="off"></label>
       <button type="button" id="admEntrar">Entrar</button></div>
     <div id="admLista"></div>
+    <h2 style="margin:18px 0 4px;font-size:18px">Padrão Geoprancha – seus treinamentos</h2>
+    <p style="font-size:12px;color:#666;margin:0 0 8px">O que você ensina vale para todos os profissionais (se um profissional gravar uma regra própria em contrário, vale a dele). Entrando com esta chave neste aparelho, os ajustes que você fizer pelo chat de qualquer prancha também caem aqui.</p>
+    <div id="admBase"></div>
+    <div style="display:flex;gap:6px;margin-top:6px"><textarea id="admNova" rows="2" style="flex:1;font:inherit;font-size:13px" placeholder="Nova regra para todos (ex.: medida de cada lado no meio do lado, confrontante por fora)"></textarea>
+      <button type="button" id="admNovaBt" style="background:#1b5e3b;color:#fff;border:0;border-radius:10px;padding:0 16px;font-weight:600;cursor:pointer">Gravar</button></div>
     <div id="admInfo" style="font-size:13px;margin-top:8px"></div>
   </div>
 </div>
@@ -1189,11 +1194,31 @@ async function mtAbrir(id) {
   if (tq && /^[0-9a-f]{32}$/.test(tq)) setTimeout(() => { if ($('perfilTela').style.display !== 'none') aplicarPerfil(document.body.classList.contains('corretor') ? 'corretor' : 'profissional'); mtAbrir(tq); }, 400); }
 
 // ------------------------------------------------------------------ painel do dono: exigências da região (/app?admin=regras)
-const admTok = () => { try { return sessionStorage.getItem('geoprancha_adm') || ''; } catch (e) { return ''; } };
+const admTok = () => { try { return localStorage.getItem('geoprancha_adm') || sessionStorage.getItem('geoprancha_adm') || ''; } catch (e) { return ''; } };
+async function admBase() {
+  const r = await fetch(API + '/api/admin/regras_base', { headers: { 'x-admin-token': admTok() } }); if (!r.ok) return;
+  const j = await r.json();
+  $('admBase').innerHTML = j.regras.length ? j.regras.map(x => `<div class="mtItem" style="align-items:flex-start">
+      <div class="mtTx"><textarea data-base-txt="${x.id}" rows="2" style="width:100%;font:inherit;font-size:13px">${escH(x.texto)}</textarea>
+        <span style="color:#777">${x.finalidade === 'todas' ? 'todas as finalidades' : escH(x.finalidade)} · ${escH(x.data)}</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button type="button" data-base="salvar" data-id="${x.id}">Salvar</button>
+        <button type="button" data-base="remover" data-id="${x.id}" title="Apagar">🗑</button></div></div>`).join('')
+    : '<p style="font-size:14px;color:#555">Nenhum treinamento seu gravado ainda.</p>';
+  $('admBase').querySelectorAll('[data-base]').forEach(b => b.onclick = () => admBaseEnviar(b.dataset.base, b.dataset.id,
+    (document.querySelector(`[data-base-txt="${b.dataset.id}"]`) || {}).value || ''));
+}
+async function admBaseEnviar(dec, id, texto) {
+  const fd = new FormData(); fd.append('decisao', dec); fd.append('id', id || ''); fd.append('texto', texto || '');
+  const r = await fetch(API + '/api/admin/regras_base', { method: 'POST', body: fd, headers: { 'x-admin-token': admTok() } });
+  if (!r.ok) { $('admInfo').style.color = '#b00020'; $('admInfo').textContent = await erroDe(r); return; }
+  $('admInfo').style.color = '#1b5e20'; $('admInfo').textContent = dec === 'remover' ? 'Apagada.' : 'Gravado – vale para todos.'; if (dec === 'nova') $('admNova').value = ''; admBase();
+}
+$('admNovaBt').onclick = () => { const t = $('admNova').value.trim(); if (t.length >= 5) admBaseEnviar('nova', '', t); };
 async function admCarregar() {
   $('admInfo').textContent = 'Carregando…'; $('admInfo').style.color = '#555';
   try { const r = await fetch(API + '/api/admin/regras_regiao', { headers: { 'x-admin-token': admTok() } });
-    if (r.status === 403) { $('admLogin').style.display = ''; $('admLista').innerHTML = ''; $('admInfo').textContent = 'Informe a chave de administrador.'; return; }
+    if (r.status === 403) { try { localStorage.removeItem('geoprancha_adm'); } catch (e) { } $('admLogin').style.display = ''; $('admLista').innerHTML = ''; $('admBase').innerHTML = ''; $('admInfo').textContent = 'Informe a chave de administrador.'; return; }
     if (!r.ok) throw new Error(await erroDe(r)); const j = await r.json(); $('admLogin').style.display = 'none';
     const st = { pendente: '⏳ aguardando', aprovada: '✔ aprovada', recusada: '✕ recusada' };
     $('admLista').innerHTML = j.regras.length ? j.regras.map(x => `<div class="mtItem" style="align-items:flex-start">
@@ -1210,10 +1235,10 @@ async function admCarregar() {
       fd.append('texto', (document.querySelector(`[data-adm-txt="${b.dataset.id}"]`) || {}).value || '');
       const r2 = await fetch(API + '/api/admin/regras_regiao', { method: 'POST', body: fd, headers: { 'x-admin-token': admTok() } });
       if (!r2.ok) { $('admInfo').style.color = '#b00020'; $('admInfo').textContent = await erroDe(r2); return; } admCarregar(); });
-    $('admInfo').textContent = '';
+    $('admInfo').textContent = ''; admBase();
   } catch (e) { $('admInfo').style.color = '#b00020'; $('admInfo').textContent = e.message; }
 }
-$('admEntrar').onclick = () => { try { sessionStorage.setItem('geoprancha_adm', $('admChave').value); } catch (e) { } $('admChave').value = ''; admCarregar(); };
+$('admEntrar').onclick = () => { try { localStorage.setItem('geoprancha_adm', $('admChave').value); } catch (e) { } $('admChave').value = ''; admCarregar(); };
 $('admFechar').onclick = () => { $('admTela').style.display = 'none'; };
 if (new URLSearchParams(location.search).get('admin') === 'regras') setTimeout(() => { if ($('perfilTela').style.display !== 'none') aplicarPerfil('profissional'); $('admTela').style.display = 'flex'; admCarregar(); }, 300);
 
@@ -1570,7 +1595,7 @@ $('chatEnviar').onclick = async () => {
   try {
     const fd = new FormData(); fd.append('mensagem', m); fs.forEach(f => fd.append('anexos', f));
     $('chatArq').value = ''; $('chatAnexos').textContent = '';
-    const r = await fetch(`${API}/api/chat/${job}`, { method: 'POST', body: fd });
+    const r = await fetch(`${API}/api/chat/${job}`, { method: 'POST', body: fd, headers: admTok() ? { 'x-admin-token': admTok() } : {} });
     if (r.status === 402) { const q = await r.json(); chatAdd('Sistema', q.erro); abrirRecarga(q); $('chatIn').value = m; throw null; }
     if (!r.ok) throw new Error(await erroDe(r));
     const j = await r.json(); chatAdd('Assistente', j.resposta || '(sem resposta)');

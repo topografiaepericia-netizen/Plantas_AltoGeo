@@ -340,7 +340,7 @@ async def gerar(levantamento: UploadFile = File(...), config: str = Form(...), s
         cfg['situacao_img'] = os.path.basename(await _salvar(situacao, pasta, 'situacao', EXT_IMG))
     cfg.pop('saida', None)
     try:                                                     # correções gravadas do profissional que viram padrão
-        cfg, aplicados = regras.aplicar_padroes(cfg, regras.do_profissional(cfg) + regras.da_regiao(cfg), chat.aplicar, chat.permitido_padrao)
+        cfg, aplicados = regras.aplicar_padroes(cfg, regras.todas_para_aplicar(cfg), chat.aplicar, chat.permitido_padrao)
         if aplicados:
             cfg['regras_aplicadas'] = aplicados
     except Exception:                                        # noqa: BLE001
@@ -500,8 +500,9 @@ async def _gerar_job(job, pasta, cfg):
 
 # ------------------------------------------------------------------ chat de comandos (IA)
 @app.post('/api/chat/{job}')
-async def chat_prancha(job: str, mensagem: str = Form(''), anexos: list[UploadFile] | None = File(None)):
+async def chat_prancha(job: str, request: Request, mensagem: str = Form(''), anexos: list[UploadFile] | None = File(None)):
     d = _job_dir(job)
+    dono = _admin(request)                 # o dono do Geoprancha treinando: o que ele ensina vale para todos
     if _tipo_job(d) in ('locacao', 'rural', 'sigef'):
         raise HTTPException(400, 'O chat ainda não está disponível para a locação de obra e o imóvel rural.')
     if not chat.ativo():
@@ -545,6 +546,14 @@ async def chat_prancha(job: str, mensagem: str = Form(''), anexos: list[UploadFi
 
     fin = cfg.get('finalidade') or 'planialtimetrico'
     def _gravar(t, f, p, abr='minha', orgao=''):
+        if dono and abr == 'todos':                                              # treinamento do dono: vale para todos
+            return regras.gravar_base(t, f, p, validar=chat.permitido_padrao)
+        if dono and abr == 'regiao':                                             # exigência da região ensinada pelo dono: já aprovada
+            ok, m, prop = regras.propor_regiao(cfg, t, f, p, orgao, validar=chat.permitido_padrao)
+            if prop:
+                regras.decidir(prop['municipio'], prop['id'], 'aprovar')
+                m = f"Exigência da região ({prop['municipio_nome']}) gravada e aprovada: vale para todos os profissionais dali."
+            return ok, m
         ok, m = regras.gravar(cfg, t, f, p, validar=chat.permitido_padrao)       # vale na hora para quem ensinou
         if ok and abr == 'regiao':                                               # e vai para a aprovação do dono
             ok2, m2, prop = regras.propor_regiao(cfg, t, f, p, orgao, validar=chat.permitido_padrao)
@@ -558,7 +567,11 @@ async def chat_prancha(job: str, mensagem: str = Form(''), anexos: list[UploadFi
     reg = SimpleNamespace(
         texto=lambda: regras.para_prompt(regras.do_profissional(cfg), fin)
         + '\n\nEXIGÊNCIAS APROVADAS DA REGIÃO (' + str((cfg.get('carimbo') or {}).get('municipio') or 'município não informado') + '):\n'
-        + regras.regiao_para_prompt(cfg, fin),
+        + regras.regiao_para_prompt(cfg, fin)
+        + '\n\nPADRÃO GEOPRANCHA (treinamento do dono do sistema; vale para todos, salvo regra contrária do profissional acima):\n'
+        + regras.base_para_prompt(fin)
+        + ('\n\n[QUEM ESTÁ FALANDO É O DONO DO GEOPRANCHA: o que ele corrigir grave com abrangencia "todos" (vale para todos os '
+           'profissionais); use "minha" só para dado da identidade do escritório dele (logo, empresa, carimbo).]' if dono else ''),
         gravar=_gravar,
         esquecer=lambda n: regras.esquecer(cfg, n))
 
@@ -672,6 +685,30 @@ def admin_decidir(request: Request, municipio: str = Form(...), id: str = Form(.
     ok, m = regras.decidir(municipio, id, decisao, texto)
     if not ok:
         raise HTTPException(404, m)
+    return {'ok': True}
+
+
+@app.get('/api/admin/regras_base')
+def admin_regras_base(request: Request):
+    """painel do dono: padrão Geoprancha (treinamentos do dono que valem para todos)"""
+    if not _admin(request):
+        raise HTTPException(403, 'Só o administrador.')
+    return {'regras': list(reversed(regras.base()))}
+
+
+@app.post('/api/admin/regras_base')
+def admin_regras_base_editar(request: Request, decisao: str = Form(...), id: str = Form(''), texto: str = Form(''),
+                             finalidade: str = Form('todas')):
+    if not _admin(request):
+        raise HTTPException(403, 'Só o administrador.')
+    if decisao == 'nova':
+        ok, m = regras.gravar_base(texto, finalidade)
+    elif decisao in ('salvar', 'remover'):
+        ok, m = regras.editar_base(id, decisao, texto)
+    else:
+        raise HTTPException(400, 'Decisão inválida.')
+    if not ok:
+        raise HTTPException(400, m)
     return {'ok': True}
 
 

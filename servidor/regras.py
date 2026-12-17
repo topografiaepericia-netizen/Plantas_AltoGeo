@@ -295,3 +295,89 @@ def decidir(m, rid, decisao, texto=None):
                 r['texto'] = re.sub(r'\s+', ' ', texto).strip()[:500]
         _reg_salvar(m, d)
     return True, 'ok'
+
+
+# ------------------------------------------------------------------ PADRÃO GEOPRANCHA (treinamento do dono)
+# Pedido do dono (dez/2026): "cada profissional treina o seu próprio Geoprancha, além de receber os meus treinamentos e ajustes".
+# O que o dono ensina (pelo chat, entrando com a chave de administrador, ou escrevendo no painel) vale para TODOS os profissionais.
+# Ordem de força nos padrões aplicados sozinhos: regra do próprio profissional > exigência aprovada da região > padrão do dono.
+# Campos de identidade (carimbo, responsável, confrontantes…) nunca viram padrão – já filtrados por validar().
+_BASE = 'regras/base.json'
+
+
+def _base_carregar():
+    vazio = {'regras': []}
+    bruto = None
+    try:
+        bruto = ext.buscar(_BASE)
+    except Exception:                                # noqa: BLE001
+        bruto = None
+    p = os.path.join(LOCAL, 'base.json')
+    if bruto is None and os.path.exists(p):
+        bruto = open(p, 'rb').read()
+    try:
+        d = json.loads(bruto) if bruto else vazio
+        return d if isinstance(d.get('regras'), list) else vazio
+    except Exception:                                # noqa: BLE001
+        return vazio
+
+
+def _base_salvar(d):
+    os.makedirs(LOCAL, exist_ok=True)
+    corpo = json.dumps(d, ensure_ascii=False, indent=1).encode()
+    open(os.path.join(LOCAL, 'base.json'), 'wb').write(corpo)
+    try:
+        ext.guardar_bytes(corpo, _BASE)
+    except Exception:                                # noqa: BLE001
+        pass
+
+
+def base():
+    return _base_carregar()['regras']
+
+
+def gravar_base(texto, finalidade='todas', padrao=None, validar=None):
+    texto = re.sub(r'\s+', ' ', str(texto or '')).strip()[:500]
+    if len(texto) < 5:
+        return False, 'Regra vazia.'
+    pad = [{'campo': a['campo'], 'valor': a.get('valor')} for a in (padrao or [])
+           if a and a.get('campo') and (validar is None or validar(a['campo']))]
+    fin = str(finalidade or 'todas').strip().lower() or 'todas'
+    with _trava:
+        d = _base_carregar()
+        igual = next((r for r in d['regras'] if r['texto'].lower() == texto.lower() and r.get('finalidade') == fin), None)
+        if igual:
+            igual['padrao'] = pad or igual.get('padrao', [])
+            igual['data'] = datetime.date.today().isoformat()
+        else:
+            d['regras'].append({'id': _uuid.uuid4().hex[:10], 'texto': texto, 'finalidade': fin, 'padrao': pad,
+                                'data': datetime.date.today().isoformat()})
+        d['regras'] = d['regras'][-MAX_REGRAS:]
+        _base_salvar(d)
+    return True, f'Gravado no padrão Geoprancha (vale para todos os profissionais): {texto}'
+
+
+def editar_base(rid, decisao, texto=None):
+    """decisao: salvar (corrige o texto) | remover"""
+    with _trava:
+        d = _base_carregar()
+        r = next((x for x in d['regras'] if x.get('id') == rid), None)
+        if not r:
+            return False, 'Regra não encontrada.'
+        if decisao == 'remover':
+            d['regras'].remove(r)
+        elif texto and len(texto.strip()) >= 5:
+            r['texto'] = re.sub(r'\s+', ' ', texto).strip()[:500]
+            r['data'] = datetime.date.today().isoformat()
+        _base_salvar(d)
+    return True, 'ok'
+
+
+def base_para_prompt(finalidade):
+    regs = [r for r in base() if vale(r, finalidade)]
+    return '\n'.join(f"- {r['texto']}" for r in regs) if regs else '(nenhuma)'
+
+
+def todas_para_aplicar(cfg):
+    """lista na ordem de força para aplicar_padroes (o primeiro que define o campo vence)"""
+    return do_profissional(cfg) + da_regiao(cfg) + base()
